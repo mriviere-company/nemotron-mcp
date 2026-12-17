@@ -30,6 +30,7 @@ To try a working copy in Claude Code: `claude mcp add --scope user nemotron-dev 
 
 A call runs `config.load` → `collect.collect` → `_complete` (the only network call) → the handler above → `_log`. `edit_path` and `output_path` are validated before the provider call, so a refusal costs nothing.
 
+- **`wizard.py` is `nemotron-mcp setup`**: it asks for the key, checks it (`check_key`, the only network call outside `_complete`) and writes the key file 0600 (`save_key`).
 - **`policy.py` is the security boundary.** `blocked()` decides what may be sent (used by `collect` and the read hook); `writable()` decides where writes go, and includes `blocked()`. Both expect resolved paths. `find_secret()` refuses a file for its content; `collect` applies it to every file.
 - **`config.py`, `policy.py` and `hook.py` must stay free of third-party imports**: the `read-hook` command runs on every Claude Code `Read`. For the same reason `cli.py` imports its subcommands lazily.
 - **The read hook fails open**: any error or doubt lets the `Read` through, including for files `blocked()` refuses, since Claude then has to read them itself.
@@ -48,7 +49,7 @@ A call runs `config.load` → `collect.collect` → `_complete` (the only networ
 
 ## Tests
 
-No test reaches a real provider: `tests/test_server.py` replaces `server._complete` with `FakeProvider`, so keep its signature in sync. An autouse fixture gives every test a fake `HOME` and clears the key, path and endpoint variables.
+No test reaches a real provider: `tests/test_server.py` replaces `server._complete` with `FakeProvider`, so keep its signature in sync. `tests/test_wizard.py` drives setup through a `FakeTerminal` that fails on any question it was not scripted to answer. An autouse fixture gives every test a fake `HOME` and clears the key, path and endpoint variables.
 
 ## Project rules (from CONTRIBUTING.md)
 

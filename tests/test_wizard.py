@@ -263,3 +263,10 @@ def test_cli_has_setup(monkeypatch):
     with pytest.raises(SystemExit) as e:
         cli.main(["setup"])
     assert e.value.code == 0
+
+
+def test_check_points_to_setup(capsys):
+    from nemotron_mcp import cli
+
+    assert cli._check() == 1
+    assert "nemotron-mcp setup" in capsys.readouterr().out

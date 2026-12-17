@@ -32,20 +32,19 @@ That is too short a period to conclude anything. The author also made twice as m
 
 You need Python 3.10+ and [uv](https://docs.astral.sh/uv/). Node.js is optional: it is used to check JS/TS syntax after writes.
 
-1. **Get a key.** Create an API key at [build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b) (it starts with `nvapi-`). Read [Privacy and terms](#privacy-and-terms) first.
-2. **Store it outside Claude's config.** Create the file and open it in your editor, so the key never lands in your shell history:
-   ```sh
-   mkdir -p ~/.config/nemotron-mcp && install -m 600 /dev/null ~/.config/nemotron-mcp/env
-   ${EDITOR:-nano} ~/.config/nemotron-mcp/env      # write: NVIDIA_API_KEY=nvapi-...
-   ```
-3. **Install and register the server.**
+1. **Install.**
    ```sh
    uv tool install git+https://github.com/OWNER/nemotron-mcp
-   claude mcp add --scope user nemotron -- nemotron-mcp
-   nemotron-mcp check                               # settings, and whether the key is found
    ```
-4. **Tell Claude when to delegate.** Copy [examples/CLAUDE.md](examples/CLAUDE.md) into your `~/.claude/CLAUDE.md` and adapt it. Without instructions, Claude rarely thinks of using the tool.
-5. **Optional: the read hook.** [examples/claude-settings-hook.json](examples/claude-settings-hook.json) adds a hook to `~/.claude/settings.json`. It refuses full reads of files over 400 lines, so Claude delegates them or reads a targeted range instead.
+2. **Add your key.** Read [Privacy and terms](#privacy-and-terms) first, then run:
+   ```sh
+   nemotron-mcp setup
+   ```
+   It shows the NVIDIA page where you create a key ([build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b): sign in, "Get API Key"), asks for the key without displaying it, checks it with a one-token request, and saves it in `~/.config/nemotron-mcp/env`, readable only by you. Then it offers to register the server with Claude Code (`claude mcp add --scope user nemotron -- nemotron-mcp`). `nemotron-mcp check` shows the settings at any time.
+3. **Tell Claude when to delegate.** Copy [examples/CLAUDE.md](examples/CLAUDE.md) into your `~/.claude/CLAUDE.md` and adapt it. Without instructions, Claude rarely thinks of using the tool.
+4. **Optional: the read hook.** [examples/claude-settings-hook.json](examples/claude-settings-hook.json) adds a hook to `~/.claude/settings.json`. It refuses full reads of files over 400 lines, so Claude delegates them or reads a targeted range instead.
+
+**Without `setup`:** write `NVIDIA_API_KEY=nvapi-...` in `~/.config/nemotron-mcp/env` (mode 600), or set `NVIDIA_API_KEY` in the server's environment. In a script, `nemotron-mcp setup` reads the key from standard input, checks it and saves it without any question.
 
 ## The tool
 

@@ -105,7 +105,8 @@ def test_edit_path_that_cannot_be_sent_costs_no_provider_call(project, monkeypat
 
 def test_missing_key(isolated_home, monkeypatch):
     install(monkeypatch, "unused")
-    assert server.delegate_to_nemotron("t").startswith("ERROR: no API key")
+    out = server.delegate_to_nemotron("t")
+    assert out.startswith("ERROR: no API key") and "nemotron-mcp setup" in out
 
 
 def test_key_file(isolated_home, monkeypatch):

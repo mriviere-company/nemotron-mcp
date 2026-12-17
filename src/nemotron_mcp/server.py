@@ -106,8 +106,8 @@ def run(task: str, file_paths: list[str] | None, effort: str, output_path: str |
     key = config.api_key(settings)
     if not key:
         entry["error"] = "no_key"
-        return (f"ERROR: no API key. Set NVIDIA_API_KEY in the server's environment, or write "
-                f"NVIDIA_API_KEY=… in {settings.key_file}.")
+        return ("ERROR: no API key. Run `nemotron-mcp setup` in a terminal (it shows where to get one), "
+                "then restart the MCP client.")
     target = None
     if edit_path:
         target, refusal = writeback.edit_target(edit_path, settings)

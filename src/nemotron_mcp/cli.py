@@ -19,6 +19,8 @@ def _check() -> int:
     print(f"base URL    {s.base_url}")
     print(f"API key     {'found' if key else 'MISSING'} (env NEMOTRON_MCP_API_KEY / NVIDIA_API_KEY, "
           f"or {s.key_file})")
+    if not key:
+        print("            run `nemotron-mcp setup` to add one")
     print(f"log         {s.log_file or 'off'}")
     print(f"write roots {', '.join(str(r) for r in s.write_roots)}")
     if s.extra_blocked:
