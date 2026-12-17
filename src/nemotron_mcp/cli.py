@@ -1,4 +1,4 @@
-"""Command line: `nemotron-mcp` (serve), `nemotron-mcp stats`, `nemotron-mcp read-hook`, `check`."""
+"""Command line: `nemotron-mcp` (serve), `setup`, `check`, `stats`, `read-hook`."""
 
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ def main(argv: list[str] | None = None) -> None:
     stats.add_argument("--json", action="store_true", help="machine-readable output")
     sub.add_parser("read-hook", help="Claude Code PreToolUse hook for Read (reads JSON on stdin)")
     sub.add_parser("check", help="show settings and whether an API key is found")
+    sub.add_parser("setup", help="ask for the API key, check it and save it; register with Claude Code")
     args = parser.parse_args(argv)
 
     if args.command == "stats":
@@ -50,6 +51,10 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(hook.main())
     if args.command == "check":
         sys.exit(_check())
+    if args.command == "setup":
+        from nemotron_mcp import wizard
+
+        sys.exit(wizard.main())
     from nemotron_mcp import server
 
     server.serve()

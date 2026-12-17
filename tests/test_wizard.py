@@ -71,3 +71,195 @@ def test_check_key_classifies_provider_answers(fake_openai):
     fake_openai.error = openai.APIConnectionError(request=request)
     status, detail = wizard.check_key(settings, KEY)
     assert status == "failed" and KEY not in detail
+
+
+# --- The setup flow --------------------------------------------------------------------------------
+
+EXE = "/home/u/.local/bin/nemotron-mcp"
+ADD = ["claude", "mcp", "add", "--scope", "user", "nemotron", "--", EXE]
+OTHER = "nvapi-" + "Z9y8X7w6V5u4T3s2R1q0P9o8N7m6L5k4J3i2H1g0"
+
+
+class FakeTerminal:
+    """Scripted answers; a question nobody scripted fails the test."""
+
+    def __init__(self, answers=(), secrets=(), checks=(("ok", ""),), claude=True, installed=True,
+                 get=1, add=(0, "")):
+        self.answers, self.secrets, self.checks = list(answers), list(secrets), list(checks)
+        self.claude, self.installed, self.get, self.add = claude, installed, get, add
+        self.out: list[str] = []
+        self.opened: list[str] = []
+        self.commands: list[list[str]] = []
+        self.checked: list[str] = []
+
+    @property
+    def text(self) -> str:
+        return "\n".join(self.out)
+
+    def ask(self, prompt):
+        if not self.answers:
+            pytest.fail(f"unexpected question: {prompt}")
+        return self.answers.pop(0)
+
+    def ask_secret(self, prompt):
+        if not self.secrets:
+            pytest.fail(f"unexpected key prompt: {prompt}")
+        value = self.secrets.pop(0)
+        if isinstance(value, BaseException):
+            raise value
+        return value
+
+    def run(self, cmd):
+        self.commands.append(cmd)
+        if cmd[:3] == ["claude", "mcp", "get"]:
+            return None if self.get is None else SimpleNamespace(returncode=self.get, stdout="", stderr="")
+        return SimpleNamespace(returncode=self.add[0], stdout="", stderr=self.add[1])
+
+    def check(self, settings, key):
+        self.checked.append(key)
+        return self.checks.pop(0) if len(self.checks) > 1 else self.checks[0]
+
+    def terminal(self) -> wizard.Terminal:
+        return wizard.Terminal(
+            say=self.out.append, ask=self.ask, ask_secret=self.ask_secret,
+            open_url=lambda url: self.opened.append(url) or True, run=self.run,
+            which=lambda name: {"claude": "/usr/bin/claude" if self.claude else None,
+                                "nemotron-mcp": EXE if self.installed else None}.get(name),
+            check=self.check,
+        )
+
+
+def saved_key(settings) -> str | None:
+    f = settings.key_file
+    return f.read_text().removeprefix("NVIDIA_API_KEY=").strip() if f.exists() else None
+
+
+def setup(term: FakeTerminal) -> tuple[int, config.Settings]:
+    settings = config.load()
+    return wizard.interactive(term.terminal(), settings), settings
+
+
+def test_new_key_is_checked_saved_and_registered():
+    term = FakeTerminal(answers=["", ""], secrets=[f"  {KEY}\n"])
+    code, settings = setup(term)
+    assert code == 0 and saved_key(settings) == KEY and mode(settings.key_file) == 0o600
+    assert config.KEY_PAGE in term.text and term.opened == [config.KEY_PAGE]
+    assert term.checked == [KEY] and term.commands[-1] == ADD
+    assert KEY not in term.text and KEY[-12:] not in term.text
+
+
+def test_existing_key_is_kept_unless_confirmed():
+    settings = config.load()
+    wizard.save_key(settings.key_file, KEY[:-4] + "abcd")
+    term = FakeTerminal(answers=[""], claude=False)
+    code, _ = setup(term)
+    assert code == 0 and saved_key(settings) == KEY[:-4] + "abcd"
+    assert "abcd" in term.text and KEY[:-4] not in term.text
+
+
+def test_wrong_prefix_and_refused_key_are_asked_again():
+    term = FakeTerminal(answers=[""], secrets=["sk-1", OTHER, KEY], checks=[("refused", "401"), ("ok", "")],
+                        get=0)
+    code, settings = setup(term)
+    assert code == 0 and saved_key(settings) == KEY and term.checked == [OTHER, KEY]
+    assert "nvapi-" in term.text and "refused" in term.text.lower()
+
+
+def test_three_failed_tries_change_nothing():
+    term = FakeTerminal(answers=[""], secrets=["sk-1", "sk-2", "sk-3"])
+    code, settings = setup(term)
+    assert code == 1 and saved_key(settings) is None and "Nothing changed." in term.text
+
+
+def test_empty_key_changes_nothing():
+    term = FakeTerminal(answers=[""], secrets=[""])
+    code, settings = setup(term)
+    assert code == 1 and saved_key(settings) is None and "Nothing changed." in term.text
+
+
+def test_other_endpoint_accepts_any_key(monkeypatch):
+    monkeypatch.setenv("NEMOTRON_MCP_BASE_URL", "https://llm.example/v1")
+    term = FakeTerminal(secrets=["sk-1"], claude=False)
+    code, settings = setup(term)
+    assert code == 0 and saved_key(settings) == "sk-1" and term.opened == []
+
+
+def test_unreachable_endpoint_saves_only_if_confirmed():
+    term = FakeTerminal(answers=["", ""], secrets=[KEY], checks=[("failed", "APIConnectionError")])
+    code, settings = setup(term)
+    assert code == 1 and saved_key(settings) is None and "APIConnectionError" in term.text
+    term = FakeTerminal(answers=["", "y"], secrets=[KEY], checks=[("failed", "APIConnectionError")],
+                        claude=False)
+    code, settings = setup(term)
+    assert code == 0 and saved_key(settings) == KEY
+
+
+def test_env_key_is_said_to_win(monkeypatch):
+    monkeypatch.setenv("NVIDIA_API_KEY", OTHER)
+    term = FakeTerminal(answers=["y", ""], secrets=[KEY], claude=False)
+    code, settings = setup(term)
+    assert code == 0 and saved_key(settings) == KEY
+    assert "NVIDIA_API_KEY" in term.text and "environment" in term.text and OTHER not in term.text
+
+
+@pytest.mark.parametrize("interrupt", [KeyboardInterrupt(), EOFError()])
+def test_interrupt_changes_nothing(interrupt):
+    term = FakeTerminal(answers=[""], secrets=[interrupt])
+    code, settings = setup(term)
+    assert code == 1 and saved_key(settings) is None and "Nothing changed." in term.text
+
+
+def test_already_registered_is_not_added_again():
+    term = FakeTerminal(answers=[""], secrets=[KEY], get=0)
+    code, _ = setup(term)
+    assert code == 0 and ADD not in term.commands and "already registered" in term.text
+
+
+def test_get_timeout_still_offers_registration():
+    term = FakeTerminal(answers=["", ""], secrets=[KEY], get=None)
+    code, _ = setup(term)
+    assert code == 0 and term.commands[-1] == ADD
+
+
+def test_failed_add_keeps_the_key():
+    term = FakeTerminal(answers=["", ""], secrets=[KEY], add=(1, "boom\nmore"))
+    code, settings = setup(term)
+    assert code == 0 and saved_key(settings) == KEY
+    assert "boom" in term.text and " ".join(ADD) in term.text
+
+
+@pytest.mark.parametrize("claude, installed, command", [
+    (False, True, " ".join(ADD)),
+    (True, False, "claude mcp add --scope user nemotron -- nemotron-mcp"),
+])
+def test_without_claude_the_command_is_printed(claude, installed, command):
+    term = FakeTerminal(answers=[""], secrets=[KEY], claude=claude, installed=installed)
+    code, _ = setup(term)
+    assert code == 0 and command in term.text and term.commands == []
+
+
+@pytest.mark.parametrize("line", [KEY + "\n", f"  '{KEY}'\n", f'"{KEY}"'])
+def test_piped_key_is_saved_without_questions(line):
+    term = FakeTerminal(claude=False)
+    settings = config.load()
+    assert wizard.piped(term.terminal(), settings, line) == 0
+    assert saved_key(settings) == KEY and KEY not in term.text
+
+
+@pytest.mark.parametrize("line, checks", [
+    (KEY, [("refused", "401")]), (KEY, [("failed", "timeout")]), ("sk-1", [("ok", "")]), ("", [("ok", "")]),
+])
+def test_piped_key_that_fails_changes_nothing(line, checks):
+    term = FakeTerminal(checks=checks)
+    settings = config.load()
+    assert wizard.piped(term.terminal(), settings, line) == 1
+    assert saved_key(settings) is None and "Nothing changed." in term.text
+
+
+def test_cli_has_setup(monkeypatch):
+    from nemotron_mcp import cli
+
+    monkeypatch.setattr(wizard, "main", lambda: 0)
+    with pytest.raises(SystemExit) as e:
+        cli.main(["setup"])
+    assert e.value.code == 0
