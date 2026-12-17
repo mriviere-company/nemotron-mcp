@@ -17,7 +17,7 @@ Include the version (`nemotron-mcp --version`), your OS, and the smallest reprod
 
 - What the model provider does with the data you send. See the README, section "Privacy and terms".
 - The quality of the model's answers. Claude is expected to check them; the citation check is a help, not a guarantee.
-- Files the policy does not know as sensitive, in folders you chose to delegate. Add them with `NEMOTRON_MCP_BLOCKED_PATHS`.
+- Files the policy does not know as sensitive, in folders you chose to delegate, such as a clear-text password in ordinary code: the content check only recognizes private keys and tokens in known formats. Add them with `NEMOTRON_MCP_BLOCKED_PATHS`.
 
 ## Threat model in one paragraph
 

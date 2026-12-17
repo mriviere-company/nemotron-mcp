@@ -188,10 +188,35 @@ def comment_notes(old: str, new: str, suffix: str) -> list[str]:
 
 # --- Writing ----------------------------------------------------------------------------------------
 
+def _read(path: Path, errors: str = "strict") -> tuple[str, str]:
+    """(text with \\n line endings, text as it is on disk)"""
+    with path.open(encoding="utf-8", errors=errors, newline="") as f:
+        raw = f.read()
+    return re.sub(r"\r\n?", "\n", raw), raw
+
+
+def _restore_endings(text: str, raw: str) -> str:
+    """Give `text` (\\n line endings) those of `raw`: an unchanged line keeps its own, a new one takes the
+    most common."""
+    if "\r" not in raw:
+        return text
+    parts = re.split(r"(\r\n|\r|\n)", raw)
+    old_lines, old_ends = parts[::2], parts[1::2]
+    common = max(set(old_ends), key=old_ends.count)
+    lines = text.split("\n")
+    ends = [common] * (len(lines) - 1)
+    if len(set(old_ends)) > 1:
+        for i, j, n in difflib.SequenceMatcher(None, old_lines, lines).get_matching_blocks():
+            for k in range(n):
+                if i + k < len(old_ends) and j + k < len(ends):
+                    ends[j + k] = old_ends[i + k]
+    return "".join(l + e for l, e in zip(lines, [*ends, ""], strict=True))
+
+
 def _replace_atomically(target: Path, text: str) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f".{target.name}.nemotron-tmp")
-    tmp.write_text(text, encoding="utf-8")
+    tmp.write_text(text, encoding="utf-8", newline="")
     if target.exists():
         shutil.copymode(target, tmp)
     os.replace(tmp, target)
@@ -203,11 +228,19 @@ def _refused(target: Path) -> str:
             "of the home directory.")
 
 
-def write_output(output_path: str, content: str, cut: bool, entry: dict, settings: Settings) -> str:
+def output_target(output_path: str, settings: Settings) -> tuple[Path | None, str]:
+    """The file output_path points to, or (None, refusal) when writing there is not allowed."""
     target = Path(output_path).expanduser().resolve()
     if not writable(target, settings.write_roots, settings.extra_blocked):
+        return None, _refused(target)
+    return target, ""
+
+
+def write_output(output_path: str, content: str, cut: bool, entry: dict, settings: Settings) -> str:
+    target, refusal = output_target(output_path, settings)
+    if target is None:
         entry["error"] = "blocked_output"
-        return _refused(target)
+        return refusal
     if cut or not content.strip():
         entry["error"] = "cut" if cut else "empty"
         draft = f"; draft in {save_overflow(content, settings)}" if content.strip() else ""
@@ -218,9 +251,10 @@ def write_output(output_path: str, content: str, cut: bool, entry: dict, setting
     text = strip_fences(content)
     if not text.endswith("\n"):
         text += "\n"
-    old = target.read_text(encoding="utf-8", errors="ignore") if target.exists() else None
+    old, raw = _read(target, "ignore") if target.exists() else (None, "")
     notes: list[str] = []
     if old is not None:
+        text = text.replace("\r\n", "\n")
         text, restored = restore_header(old, text, target.suffix)
         if restored:
             notes.append(f"comment header restored ({restored} lines): the answer had dropped it")
@@ -230,7 +264,7 @@ def write_output(output_path: str, content: str, cut: bool, entry: dict, setting
         old_lines = old.count("\n")
         if old_lines and new_lines < SHRINK_GUARD * old_lines:
             side = target.with_name(target.name + SIDE_SUFFIX)
-            side.write_text(text, encoding="utf-8")
+            side.write_text(_restore_endings(text, raw), encoding="utf-8", newline="")
             entry["error"] = "shrink_guard"
             entry["written_chars"] = len(text)
             return (f"NOT REPLACED: {target} would go from {old_lines} to {new_lines} lines "
@@ -241,7 +275,7 @@ def write_output(output_path: str, content: str, cut: bool, entry: dict, setting
     notes = syntax + notes
     if any(n.startswith("SYNTAX ERROR") for n in syntax):
         entry["syntax"] = "error"
-    _replace_atomically(target, text)
+    _replace_atomically(target, _restore_endings(text, raw))
     entry["written_chars"] = len(text)
     extra = f"; {'; '.join(notes)}" if notes else ""
     return f"Written: {target} ({new_lines} lines, {note}){extra}."
@@ -268,7 +302,7 @@ def write_edits(target: Path, content: str, cut: bool, entry: dict) -> str:
             side.write_text(content, encoding="utf-8")
         why = "cut by the model output limit" if cut else "empty"
         return f"NOT APPLIED: answer {why}{f'; draft in {side}' if content.strip() else ''}."
-    original = target.read_text(encoding="utf-8")
+    original, raw = _read(target)
     try:
         text, count, notes = edits.apply_edits(original, content)
     except edits.EditError as e:
@@ -286,7 +320,7 @@ def write_edits(target: Path, content: str, cut: bool, entry: dict) -> str:
             added_chars += len(line)
         elif line.startswith("-") and not line.startswith("---"):
             removed += 1
-    _replace_atomically(target, text)
+    _replace_atomically(target, _restore_endings(text, raw))
     if side.exists():
         side.unlink()  # a proposal from an earlier failed call: out of date
     entry["written_chars"] = added_chars

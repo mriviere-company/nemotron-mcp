@@ -35,16 +35,40 @@ SHELL_FILES = {
     ".mysql_history", ".sqlite_history", ".lesshst", ".viminfo",
 }
 BLOCKED_NAMES = SHELL_FILES | {
-    ".netrc", ".npmrc", ".pypirc", ".pgpass", ".git-credentials", ".htpasswd", ".credentials.json",
-    "credentials", "credentials.json", "secrets.json", "secrets.yml", "secrets.yaml", "secrets.toml",
-    "service-account.json",
+    ".netrc", ".npmrc", ".pypirc", ".pgpass", ".git-credentials", ".htpasswd", "wp-config.php",
 }
 BLOCKED_SUFFIXES = (
-    ".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx", ".tfvars", ".ovpn",
+    ".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx", ".tfvars", ".tfvars.json", ".ovpn",
 )
-# .env files hold secrets; their documented templates do not.
-ENV_TEMPLATES = (".example", ".sample", ".template", ".dist")
+# .env and secrets files hold secrets; their documented templates do not.
+TEMPLATE_SUFFIXES = (".example", ".sample", ".template", ".dist")
+_COPY = r"(\.(local|bak|old|orig|backup))?"
+SECRET_NAME_RE = re.compile(
+    r"\.env.*|.*\.env" + _COPY +                            # .env.production, prod.env
+    r"|\.?(secrets?|credentials?)(\.\w+)?"                  # secrets.py, not secret.service.ts
+    r"|(.*[._-])?(secrets?|credentials?)([._-].*)?"         # prod-secrets.yaml, client_secret_123.json
+    r"\.(json|ya?ml|toml|ini|cfg|conf|properties|xml|csv|txt)" + _COPY +
+    r"|(.*[._-])?service[-_]?account([._-].*)?\.json",      # Google Cloud keys
+    re.S,
+)
 SSH_KEY_RE = re.compile(r"id_[\w-]+(\.pub)?")
+# Secrets recognized inside a file, whatever its name: only formats precise enough not to stop ordinary
+# code. A password in clear text has no such format and is not seen.
+SECRET_FORMATS = tuple((kind, re.compile(rx)) for kind, rx in (
+    # With the start of its body, so that code which only mentions the header goes through.
+    ("private key", r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:\\[rn]|[\s\"'+,])*"
+                    r"(?:[\w-]+: [^\n]*\n\s*)*[A-Za-z0-9+/=]{40}"),
+    ("AWS access key", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    ("GitHub token", r"\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_\w{60})"),
+    ("GitLab token", r"\bglpat-[\w-]{20}"),
+    ("Slack token", r"\bxox[abeprs]-[\w-]{20}"),
+    ("Stripe key", r"\b[rs]k_live_[A-Za-z0-9]{20}"),
+    ("Google API key", r"\bAIza[\w-]{35}"),
+    ("NVIDIA key", r"\bnvapi-[\w-]{40}"),
+    ("Anthropic key", r"\bsk-ant-[\w-]{40}"),
+    ("OpenAI key", r"\bsk-(?:(?:proj|svcacct|admin)-[\w-]{40}|[A-Za-z0-9]{40})"),
+    ("npm token", r"\bnpm_[A-Za-z0-9]{36}\b"),
+))
 
 
 def _home() -> Path:
@@ -69,7 +93,7 @@ def blocked_dirs(extra: Iterable[Path] = ()) -> list[Path]:
 def blocked(path: Path, extra: Iterable[Path] = ()) -> bool:
     """True if this file (already resolved) must never be sent to an external API."""
     name = path.name.lower()
-    if name.startswith(".env") and not name.endswith(ENV_TEMPLATES):
+    if SECRET_NAME_RE.fullmatch(name) and not name.endswith(TEMPLATE_SUFFIXES):
         return True
     if name in BLOCKED_NAMES or name.endswith(BLOCKED_SUFFIXES) or SSH_KEY_RE.fullmatch(name):
         return True
@@ -80,6 +104,16 @@ def blocked(path: Path, extra: Iterable[Path] = ()) -> bool:
     if any(path == home / f for f in BLOCKED_HOME_FILES):
         return True
     return any(path == d or d in path.parents for d in blocked_dirs(extra))
+
+
+def find_secret(text: str) -> tuple[int, str] | None:
+    """(line, kind) of a secret found in `text`, or None. Documentation placeholders (AKIA…EXAMPLE,
+    ghp_xxxx…) do not count."""
+    for kind, rx in SECRET_FORMATS:
+        for m in rx.finditer(text):
+            if "EXAMPLE" not in m.group() and len(set(m.group()[-16:])) >= 8:
+                return text.count("\n", 0, m.start()) + 1, kind
+    return None
 
 
 def writable(path: Path, roots: Iterable[Path], extra: Iterable[Path] = ()) -> bool:

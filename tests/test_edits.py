@@ -321,3 +321,37 @@ def test_new_whole_file_syntax_checked(tmp_path: Path, settings: Settings):
     text = f.read_text()
     assert "it('d\\'abord', () => {});" in text
     assert "straight apostrophe escaped" in r
+
+
+# --- Line endings ---------------------------------------------------------------------------------
+
+def test_edit_keeps_crlf(tmp_path: Path):
+    f = tmp_path / "a.txt"
+    f.write_bytes(b"a\r\nb\r\nc\r\n")
+    r = writeback.write_edits(f, block("a\nb\n", "a\nB\nnew\n"), False, {})
+    assert r.startswith("Applied")
+    assert f.read_bytes() == b"a\r\nB\r\nnew\r\nc\r\n"
+
+
+def test_edit_leaves_the_endings_of_untouched_lines_in_a_mixed_file(tmp_path: Path):
+    f = tmp_path / "a.txt"
+    f.write_bytes(b"a\r\nb\r\nc\nd\r\ne")
+    writeback.write_edits(f, block("a\nb\n", "a\nB\n"), False, {})
+    assert f.read_bytes() == b"a\r\nB\r\nc\nd\r\ne"
+
+
+@pytest.mark.parametrize("answer", ["a\nB\nc\n", "a\r\nB\r\nc\r\n"])
+@pytest.mark.parametrize("end", ["\n", "\r\n"])
+def test_whole_file_keeps_the_endings_of_the_file(tmp_path: Path, settings: Settings, answer, end):
+    f = tmp_path / "a.txt"
+    f.write_bytes(f"a{end}b{end}c{end}".encode())
+    writeback.write_output(str(f), answer, False, {}, settings)
+    assert f.read_bytes() == f"a{end}B{end}c{end}".encode()
+
+
+def test_shrunk_proposal_keeps_crlf(tmp_path: Path, settings: Settings):
+    f = tmp_path / "a.txt"
+    f.write_bytes(b"a\r\nb\r\nc\r\nd\r\n")
+    r = writeback.write_output(str(f), "a\n", False, {}, settings)
+    assert r.startswith("NOT REPLACED")
+    assert (tmp_path / "a.txt.nemotron").read_bytes() == b"a\r\n"

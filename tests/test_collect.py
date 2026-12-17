@@ -1,4 +1,10 @@
+import pytest
+
 from nemotron_mcp.collect import collect, glob_regex
+
+# Fake values, put together here so that no secret scanner takes this file for a leak.
+RANDOM = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0"
+PEM = "-----BEGIN {}PRIVATE KEY-----"
 
 
 def test_glob_regex():
@@ -49,3 +55,53 @@ def test_glob_and_budget(isolated_home):
     out = collect([f"{root}/src/*.py"], numbered=False, max_chars=15)
     assert out.text.count("--- FILE:") == 1
     assert any("budget" in n for n in out.notes)
+
+
+@pytest.mark.parametrize("secret, kind", [
+    (PEM.format("") + "\n" + RANDOM, "private key"),
+    (PEM.format("RSA ") + "\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0A\n\n" + RANDOM, "private key"),
+    (PEM.format("") + "\\n" + RANDOM, "private key"),  # on one line, as in a JSON file
+    ("AKIA" + "Q3EGZ7XK2MWT5RNB", "AWS access key"),
+    ("ghp_" + RANDOM[:36], "GitHub token"),
+    ("github_pat_" + RANDOM * 2, "GitHub token"),
+    ("glpat-" + RANDOM[:20], "GitLab token"),
+    ("xoxb-" + RANDOM, "Slack token"),
+    ("sk_live_" + RANDOM[:24], "Stripe key"),
+    ("AIza" + RANDOM[:35], "Google API key"),
+    ("nvapi-" + RANDOM * 2, "NVIDIA key"),
+    ("sk-ant-" + "api03-" + RANDOM * 2, "Anthropic key"),
+    ("sk-" + "proj-" + RANDOM * 2, "OpenAI key"),
+    ("npm_" + RANDOM[:36], "npm token"),
+])
+def test_file_containing_a_secret_is_not_sent(isolated_home, secret, kind):
+    root = make_project(isolated_home / "project")
+    (root / "src" / "settings.py").write_text(f"DEBUG = 1\nKEY = '{secret}'\n")
+    out = collect([str(root)], numbered=True, max_chars=1_000_000)
+    assert RANDOM[:16] not in out.text and secret not in out.text
+    assert "a.py" in out.text
+    note = next(n for n in out.notes if "secret" in n)
+    assert f"settings.py:2 ({kind})" in note and secret not in note
+
+
+def test_explicit_file_containing_a_secret_is_not_sent(isolated_home):
+    root = make_project(isolated_home / "project")
+    f = root / "src" / "settings.py"
+    f.write_text("KEY = 'ghp_" + RANDOM[:36] + "'\n")
+    out = collect([str(f)], numbered=False, max_chars=1_000_000)
+    assert RANDOM[:16] not in out.text and not out.lines
+    assert "REFUSED (contains a secret)" in out.text
+
+
+@pytest.mark.parametrize("text", [
+    f"if text.startswith('{PEM.format('')}'): raise ValueError('a private key')",
+    "AWS_ACCESS_KEY_ID=AKIA" + "IOSFODNN7EXAMPLE",
+    "GITHUB_TOKEN=ghp_" + "x" * 36,
+    "NVIDIA_API_KEY=nvapi-...",
+    ".sk-loading-placeholder-with-a-very-long-class-name-for-cards { color: red }",
+    "-----BEGIN PUBLIC KEY-----\n" + RANDOM,
+])
+def test_placeholders_and_code_about_secrets_are_sent(isolated_home, text):
+    root = make_project(isolated_home / "project")
+    f = root / "src" / "doc.md"
+    f.write_text(text + "\n")
+    assert text in collect([str(f)], numbered=False, max_chars=1_000_000).text

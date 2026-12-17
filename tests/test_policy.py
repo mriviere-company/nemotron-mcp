@@ -15,6 +15,11 @@ from nemotron_mcp.policy import blocked, writable
     "release.keystore", "app/config/service-account.json",
     ".claude/projects/-home-me-app/0b1c.jsonl", ".claude/history.jsonl", ".claude/file-history/0b1c/a.py",
     ".claude/paste-cache/1a2b.txt", ".claude/shell-snapshots/snapshot-bash-1.sh",
+    "project/prod.env", "project/secrets.env", "project/app.env.local", "project/credentials.yml",
+    "project/credentials.csv", "project/credentials.json.bak", "project/secrets.py", "project/.secrets",
+    "project/k8s/secret.yaml", "project/prod-secrets.yaml", "project/client_secret_123.json",
+    "project/infra/prod.auto.tfvars.json", "project/service-account-prod.json",
+    "project/my_service_account.json", "site/wp-config.php", "project/.env\nodd",
 ])
 def test_sensitive_files_are_blocked(isolated_home, rel):
     assert blocked((isolated_home / rel).resolve())
@@ -24,6 +29,10 @@ def test_sensitive_files_are_blocked(isolated_home, rel):
     ".claude/CLAUDE.md", ".claude/agents/reviewer.md", ".claude/skills/deploy/SKILL.md",
     "project/src/main.py", "project/.env.example", "project/.env.sample", "project/src/token.ts",
     "project/src/id_generator.py", "project/README.md", "project/.github/workflows/ci.yml",
+    "project/src/env.ts", "project/src/vite-env.d.ts", "project/prod.env.example",
+    "project/config/secrets.yaml.example", "project/src/CredentialsForm.tsx",
+    "project/src/secret.service.ts", "project/src/secret_manager.py",
+    "project/helm/templates/serviceaccount.yaml", "site/wp-config-sample.php",
 ])
 def test_ordinary_files_are_not_blocked(isolated_home, rel):
     assert not blocked((isolated_home / rel).resolve())

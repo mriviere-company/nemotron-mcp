@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Security
+- More secret files are refused by name: `*.env`, `credentials.*`, `secrets.*`, data files such as `prod-secrets.yaml` or `client_secret_123.json`, `*.tfvars.json`, service account keys and `wp-config.php`. The README already promised some of them.
+- A file that contains a private key or a token in a known format is no longer sent, whatever its name.
+
+### Fixed
+- `edit_path` and `output_path` keep the line endings of the file. A CRLF file was silently converted to LF.
+- A forbidden `output_path`, or an `edit_path` file that cannot be sent, is refused before the provider call instead of after.
+
 ## [0.1.0] - unreleased
 
 First public version, extracted from the author's private tool (used daily since December 11, 2026).

@@ -86,6 +86,23 @@ def test_refusals(project, monkeypatch):
     assert both.startswith("REFUSED")
 
 
+@pytest.mark.parametrize("rel", [".env", ".git/hooks/pre-commit", "/etc/x.conf"])
+def test_forbidden_output_path_costs_no_provider_call(project, monkeypatch, rel):
+    fake = install(monkeypatch, "x = 2\n")
+    out = server.delegate_to_nemotron("t", [str(project)], "high", output_path=str(project / rel))
+    assert out.startswith("REFUSED: writing is not allowed here")
+    assert fake.prompts == []
+
+
+def test_edit_path_that_cannot_be_sent_costs_no_provider_call(project, monkeypatch):
+    fake = install(monkeypatch, "unused")
+    f = project / "settings.py"
+    f.write_text("KEY = 'ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8" + "'\n")
+    out = server.delegate_to_nemotron("t", None, "high", edit_path=str(f))
+    assert out.startswith("REFUSED: edit_path") and "settings.py:1 (GitHub token)" in out
+    assert fake.prompts == []
+
+
 def test_missing_key(isolated_home, monkeypatch):
     install(monkeypatch, "unused")
     assert server.delegate_to_nemotron("t").startswith("ERROR: no API key")

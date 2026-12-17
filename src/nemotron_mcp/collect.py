@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from nemotron_mcp.policy import blocked
+from nemotron_mcp.policy import blocked, find_secret
 
 # Applied to files found through a folder or a glob. An explicit file path always goes through,
 # unless it is blocked. Hidden folders (.git, .venv, .idea…) are skipped too.
@@ -27,6 +27,7 @@ SKIP_SUFFIXES = (
 )
 GLOB_CHARS = "*?["
 MAX_FOUND_FILE_BYTES = 400_000  # a bigger file found through a folder is usually generated or minified
+MAX_LISTED = 5                  # files named in a note, which Claude reads
 MAX_SCANNED_FILES = 50_000      # stop walking a folder that is clearly too broad (a home directory, /)
 
 
@@ -120,6 +121,7 @@ def collect(file_paths: list[str] | None, numbered: bool, max_chars: int,
     out = Collected()
     chunks: list[str] = []
     skipped: dict[str, int] = {}
+    secrets: list[str] = []
     sent = size = over_budget = 0
     for raw in file_paths or []:
         p = Path(raw).expanduser()
@@ -145,6 +147,10 @@ def collect(file_paths: list[str] | None, numbered: bool, max_chars: int,
             if size + len(body) > max_chars:
                 over_budget += 1
                 continue
+            if found := find_secret(text):
+                chunks.append(f"\n--- REFUSED (contains a secret): {path} ---\n")
+                secrets.append(f"{path}:{found[0]} ({found[1]})")
+                continue
             chunks.append(f"\n--- FILE: {path} ---\n{body}\n")
             out.lines[path.resolve()] = lines
             size += len(body)
@@ -152,6 +158,10 @@ def collect(file_paths: list[str] | None, numbered: bool, max_chars: int,
             sent += 1
     if skipped:
         out.notes.append("skipped: " + ", ".join(f"{n} {r}" if n else r for r, n in skipped.items()))
+    if secrets:
+        more = f" and {len(secrets) - MAX_LISTED} more" if len(secrets) > MAX_LISTED else ""
+        out.notes.append(f"not sent, contains a secret (read it yourself): "
+                         f"{', '.join(secrets[:MAX_LISTED])}{more}")
     if over_budget:
         out.notes.append(f"{over_budget} file(s) not sent, {max_chars:,}-character budget reached")
     if file_paths:

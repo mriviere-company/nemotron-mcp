@@ -66,13 +66,16 @@ Ce que le serveur vérifie pour vous :
 ## Sécurité
 
 **Ce qui ne quitte jamais votre machine.** Ces fichiers sont refusés même quand Claude les nomme explicitement :
-- fichiers `.env*` (sauf `.env.example`, `.sample`, `.template` et `.dist`) ;
+- fichiers `.env*` et `*.env` (sauf `.env.example`, `.sample`, `.template` et `.dist`) ;
 - clés et certificats (`*.pem`, `*.key`, `*.p12`, `id_*`), état et variables Terraform ;
-- fichiers d'identifiants (`.netrc`, `.npmrc`, `.pypirc`, `.git-credentials`, `credentials*`, `secrets.*`) ;
+- fichiers d'identifiants (`.netrc`, `.npmrc`, `.pypirc`, `.git-credentials`, `credentials.*`, `secrets.*`, `wp-config.php`), fichiers de données dont le nom contient le mot `secret` ou `credentials` (`prod-secrets.yaml`, `client_secret_123.json`) et clés de comptes de service Google ;
 - profils et historiques shell (`.bashrc`, `.zshrc`, `.bash_history`…) ;
 - `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.kube`, `~/.docker`, `~/.config/gh`, `~/.config/gcloud`, profils navigateur, `~/.claude.json` et identifiants de Claude ;
 - les traces de Claude Code (`~/.claude/projects`, `history.jsonl`, `file-history`, `paste-cache`, `shell-snapshots`…) : elles gardent tout ce que Claude a lu, y compris les fichiers ci-dessus ;
-- le propre fichier de clé de ce serveur.
+- le propre fichier de clé de ce serveur ;
+- tout fichier qui contient une clé privée ou un jeton de format connu (AWS, GitHub, GitLab, Slack, Stripe, Google, NVIDIA, Anthropic, OpenAI, npm), quel que soit son nom. La réponse dit quel fichier et quelle ligne.
+
+Un mot de passe écrit en clair dans un fichier ordinaire n'est **pas** reconnu.
 
 Ajoutez vos propres dossiers avec `NEMOTRON_MCP_BLOCKED_PATHS`. Rien ne peut être débloqué par configuration. La liste complète est dans [src/nemotron_mcp/policy.py](src/nemotron_mcp/policy.py).
 

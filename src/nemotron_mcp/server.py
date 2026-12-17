@@ -118,11 +118,19 @@ def run(task: str, file_paths: list[str] | None, effort: str, output_path: str |
         file_paths = list(file_paths or [])
         if not any(Path(f).expanduser().resolve() == target for f in file_paths):
             file_paths.insert(0, str(target))
+    if output_path:
+        refusal = writeback.output_target(output_path, settings)[1]
+        if refusal:
+            entry["error"] = "blocked_output"
+            return refusal
 
     files = collect(file_paths, numbered=not (output_path or edit_path),
                     max_chars=settings.max_input_chars, extra=settings.extra_blocked)
     entry["files_chars"] = files.raw_chars
     trailer = f"\n[nemotron · {' · '.join(files.notes)}]" if files.notes else ""
+    if target and target not in files.lines:
+        entry["error"] = "target_not_sent"
+        return f"REFUSED: edit_path could not be sent to the model, edit it yourself.{trailer}"
     head = f"FILE TO EDIT: {target}\n\n" if target else ""
     prompt = f"{files.text}\n\n{head}TASK:\n{task}" if files.text else head + task
     system = SYSTEM_EDIT if target else SYSTEM_FILE if output_path else SYSTEM_ANSWER
@@ -181,9 +189,9 @@ def delegate_to_nemotron(
     - task: what to do, and what to return. Ask for a short answer: a summary, exact locations, or code.
     - file_paths: files, folders (recursive) or glob patterns (e.g. "/project/src/**/*.py"). Folders and
       globs skip hidden folders, node_modules, vendor, dist, build, binaries, lockfiles and files over
-      400 KB. Sensitive files (.env, keys, credentials, shell profiles) are always refused. Without
-      output_path or edit_path, lines are numbered: ask for path:start-end locations, then Read only
-      those ranges.
+      400 KB. Sensitive files (.env, keys, credentials, shell profiles, any file holding a private key
+      or a known kind of API token) are always refused. Without output_path or edit_path, lines are
+      numbered: ask for path:start-end locations, then Read only those ranges.
     - output_path: writes the answer (the complete content of one file) to disk and returns a one-line
       receipt. Nothing is written if the answer is cut off; if it would shrink an existing file by more
       than 40 %, it is written to <file>.nemotron instead.
