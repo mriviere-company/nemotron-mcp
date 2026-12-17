@@ -14,6 +14,8 @@ from pathlib import Path
 DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
 DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1"
 KEY_VARS = ("NEMOTRON_MCP_API_KEY", "NVIDIA_API_KEY")
+# Where NVIDIA API keys are created (sign in, then "Get API Key").
+KEY_PAGE = "https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b"
 OFF = {"", "0", "off", "none", "false", "no"}
 
 
