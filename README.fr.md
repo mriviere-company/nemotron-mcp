@@ -71,6 +71,7 @@ Ce que le serveur vérifie pour vous :
 - fichiers d'identifiants (`.netrc`, `.npmrc`, `.pypirc`, `.git-credentials`, `credentials*`, `secrets.*`) ;
 - profils et historiques shell (`.bashrc`, `.zshrc`, `.bash_history`…) ;
 - `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.kube`, `~/.docker`, `~/.config/gh`, `~/.config/gcloud`, profils navigateur, `~/.claude.json` et identifiants de Claude ;
+- les traces de Claude Code (`~/.claude/projects`, `history.jsonl`, `file-history`, `paste-cache`, `shell-snapshots`…) : elles gardent tout ce que Claude a lu, y compris les fichiers ci-dessus ;
 - le propre fichier de clé de ce serveur.
 
 Ajoutez vos propres dossiers avec `NEMOTRON_MCP_BLOCKED_PATHS`. Rien ne peut être débloqué par configuration. La liste complète est dans [src/nemotron_mcp/policy.py](src/nemotron_mcp/policy.py).

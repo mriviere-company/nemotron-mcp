@@ -12,7 +12,7 @@ First public version, extracted from the author's private tool (used daily since
 - `delegate_to_nemotron` MCP tool: answer mode with numbered files, `output_path` (whole file) and `edit_path` (SEARCH/REPLACE blocks, all or nothing).
 - Citation check of answers against the files sent and the Git repository.
 - Syntax check after writing: JS/TS through `node --check`, Python, JSON.
-- Policy of files never sent (secrets, keys, credentials, shell profiles and histories, cloud and browser profiles), extensible with `NEMOTRON_MCP_BLOCKED_PATHS`.
+- Policy of files never sent (secrets, keys, credentials, shell profiles and histories, cloud and browser profiles, Claude Code session records), extensible with `NEMOTRON_MCP_BLOCKED_PATHS`.
 - Write roots (`NEMOTRON_MCP_WRITE_ROOTS`); no writes into `.git` or hidden folders at the top of the home directory.
 - Any OpenAI-compatible endpoint (`NEMOTRON_MCP_BASE_URL`, `NEMOTRON_MCP_MODEL`); `reasoning_effort` dropped automatically if the provider rejects it.
 - `nemotron-mcp stats`, `nemotron-mcp check`, and `nemotron-mcp read-hook` for Claude Code.

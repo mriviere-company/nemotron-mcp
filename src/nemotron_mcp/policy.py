@@ -7,6 +7,7 @@ nothing here can be unblocked by configuration.
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Iterable
 from pathlib import Path
@@ -21,6 +22,12 @@ BLOCKED_HOME_DIRS = (
     "Library/Keychains", "Library/Application Support/Google/Chrome", "Library/Cookies",
 )
 BLOCKED_HOME_FILES = (".claude.json", ".claude/.credentials.json")
+# Claude Code's own records: session transcripts, prompt history, file snapshots, pasted text, shell
+# environment snapshots. They keep everything Claude has read, including the files blocked here.
+CLAUDE_RECORDS = (
+    "projects", "history.jsonl", "file-history", "paste-cache", "shell-snapshots", "session-env",
+    "sessions", "jobs", "todos", "backups",
+)
 # Shell profiles often export tokens, and histories keep what was typed.
 SHELL_FILES = {
     ".bashrc", ".bash_profile", ".bash_login", ".profile", ".zshrc", ".zshenv", ".zprofile", ".zlogin",
@@ -44,9 +51,19 @@ def _home() -> Path:
     return Path.home().resolve()
 
 
+def claude_dir() -> Path:
+    """Claude Code's folder: ~/.claude, or CLAUDE_CONFIG_DIR when set."""
+    custom = os.environ.get("CLAUDE_CONFIG_DIR")
+    return (Path(custom).expanduser() if custom else _home() / ".claude").resolve()
+
+
 def blocked_dirs(extra: Iterable[Path] = ()) -> list[Path]:
-    home = _home()
-    return [home / d for d in BLOCKED_HOME_DIRS] + [config_dir().resolve(), *extra]
+    home, claude = _home(), claude_dir()
+    return (
+        [home / d for d in BLOCKED_HOME_DIRS]
+        + [claude / r for r in CLAUDE_RECORDS]
+        + [config_dir().resolve(), *extra]
+    )
 
 
 def blocked(path: Path, extra: Iterable[Path] = ()) -> bool:

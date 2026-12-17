@@ -13,12 +13,15 @@ from nemotron_mcp.policy import blocked, writable
     "project/infra/terraform.tfstate", "project/secrets.yaml", "project/id_rsa", "project/.npmrc",
     "project/infra/terraform.tfstate.backup", "backups/terraform.tfstate.2026-10-28", "android/upload.jks",
     "release.keystore", "app/config/service-account.json",
+    ".claude/projects/-home-me-app/0b1c.jsonl", ".claude/history.jsonl", ".claude/file-history/0b1c/a.py",
+    ".claude/paste-cache/1a2b.txt", ".claude/shell-snapshots/snapshot-bash-1.sh",
 ])
 def test_sensitive_files_are_blocked(isolated_home, rel):
     assert blocked((isolated_home / rel).resolve())
 
 
 @pytest.mark.parametrize("rel", [
+    ".claude/CLAUDE.md", ".claude/agents/reviewer.md", ".claude/skills/deploy/SKILL.md",
     "project/src/main.py", "project/.env.example", "project/.env.sample", "project/src/token.ts",
     "project/src/id_generator.py", "project/README.md", "project/.github/workflows/ci.yml",
 ])
@@ -59,3 +62,10 @@ def test_hidden_home_folder_writable_only_when_named_as_root(isolated_home):
 def test_project_dot_folders_are_writable(isolated_home):
     target = (isolated_home / "project" / ".github" / "workflows" / "ci.yml").resolve()
     assert writable(target, (isolated_home.resolve(),))
+
+
+def test_claude_config_dir_records_are_blocked(isolated_home, tmp_path, monkeypatch):
+    custom = tmp_path / "claude-config"
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(custom))
+    assert blocked((custom / "projects" / "app" / "session.jsonl").resolve())
+    assert not blocked((custom / "CLAUDE.md").resolve())
