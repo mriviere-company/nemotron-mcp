@@ -16,10 +16,13 @@ def _tokens(rows: list[dict]) -> tuple[float, float, float, float]:
     avoided: file content the model read instead of Claude
     written: code written to disk that Claude did not have to write
     cost:    task text Claude wrote plus the answers Claude read
+
+    A failed or refused call saves nothing, even when the model read the files: its cost still counts.
     """
     k = CHARS_PER_TOKEN * 1000
-    avoided = sum(r.get("files_chars", 0) for r in rows) / k
-    written = sum(r.get("written_chars", 0) for r in rows) / k
+    ok = [r for r in rows if not r.get("error")]
+    avoided = sum(r.get("files_chars", 0) for r in ok) / k
+    written = sum(r.get("written_chars", 0) for r in ok) / k
     cost = sum(r.get("task_chars", 0) + r.get("returned_chars", 0) for r in rows) / k
     return avoided, written, cost, avoided + written - cost
 
@@ -73,8 +76,9 @@ def main(as_json: bool = False) -> int:
     print("-" * 64)
     print(fmt.format("Total", len(rows), *(f"{v:,.1f} k" for v in _tokens(rows))))
     print("\n¹ file content the model read instead of Claude   ² code written to disk without Claude")
-    print(f"³ task text written and answers read by Claude   (k = thousand tokens, ≈ {CHARS_PER_TOKEN} "
-          "characters per token)")
+    print("  (both from successful calls only)")
+    print(f"³ task text written and answers read by Claude, failed calls included   (k = thousand tokens, "
+          f"≈ {CHARS_PER_TOKEN} characters per token)")
     print(f"Provider: {provider['input_tokens']:,} input tokens, "
           f"{provider['output_tokens']:,} output tokens, median {median:.0f} s per call")
     return 0

@@ -12,13 +12,15 @@ Claude Code ──« résume src/, donne-moi chemin:ligne »──▶ nemotron-m
 
 Claude relit tout son contexte à chaque requête. Un dossier de 100 000 tokens que Claude lit une fois continue de coûter à chaque tour suivant. Avec ce serveur, Claude pose une question sur le dossier. Le serveur lit les fichiers sur votre machine, les envoie à l'autre modèle, et ne renvoie à Claude que la réponse. Pour le code, le serveur écrit le résultat sur le disque lui-même, et Claude reçoit un accusé d'une ligne.
 
+> **Tout ce que vous déléguez est envoyé au fournisseur du modèle.** Avec l'API par défaut, c'est l'API d'essai de NVIDIA : ses conditions la limitent aux tests, hors production, et permettent à NVIDIA d'utiliser ce que vous envoyez pour améliorer ses modèles. Ne déléguez pas de code que vous ne pouvez pas partager avec NVIDIA. Pour du travail confidentiel, utilisez une API payante ou votre propre déploiement. Détails dans [Confidentialité et conditions](#confidentialité-et-conditions).
+
 ## Ce que cela a donné à son auteur
 
 Un utilisateur, une semaine (du 11 au 17 déc. 2026), 78 appels :
 
 | | |
 |---|---|
-| Tokens gardés hors du contexte de Claude | 3,4 millions, net des consignes écrites par Claude et des réponses lues (estimés à ≈ 4 caractères par token) |
+| Tokens gardés hors du contexte de Claude | 3,2 millions, net des consignes écrites par Claude et des réponses lues, les appels échoués n'économisant rien (estimés à ≈ 4 caractères par token) |
 | Une lecture typique | 128 000 tokens lus par Nemotron, environ 2 000 retournés à Claude |
 | Contexte moyen par requête Claude | 223 k → 160 k tokens (−28 %) |
 | Temps par appel | 38 s médiane, 151 s au 90e centile |
@@ -120,6 +122,8 @@ Tous les réglages sont des variables d'environnement. Passez-les avec `claude m
 nemotron-mcp stats          # semaine par semaine : tokens gardés hors du contexte de Claude, tokens fournisseur, temps
 nemotron-mcp stats --json
 ```
+
+Un appel échoué ou refusé compte comme un coût, jamais comme une économie.
 
 ## Limites
 

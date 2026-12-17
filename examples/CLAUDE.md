@@ -8,7 +8,8 @@ You are the architect and orchestrator. To save your context, delegate large or 
 - **Exploring and summarizing:** reading large files, whole folders, mapping dependencies (`reasoning_effort="none"` or `"medium"`).
 - **Raw analysis:** finding errors in large logs, stack traces or documentation (`"medium"`).
 - **Repetitive writing:** unit tests, docstrings and types, mechanical changes across files (`"high"`, with `output_path` or `edit_path`).
-- **Threshold:** delegate reading a file over about 400 lines (check with `wc -l`), or as soon as the task spans several files. Below that, read it yourself: a call also costs tokens (your instructions and its answer).
+- **Threshold:** count the total size, not the number of files. Delegate when what you would read adds up to more than about 1,500 lines (check with `wc -l`), or when you need only part of a file over 400 lines (ask for locations, see below). Below that, read it yourself: a call also costs tokens (your instructions and its answer) and often takes more than 30 seconds.
+- **Do not pay twice:** if you will have to read the files anyway, to check the answer or to edit them (security, tricky logic), read them directly instead of delegating first.
 
 ### When to keep the work
 - Architecture and critical technical decisions.

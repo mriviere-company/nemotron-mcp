@@ -12,13 +12,15 @@ Claude Code ──"summarize src/, give me path:line"──▶ nemotron-mcp ─�
 
 Claude re-reads its whole context on every request. A 100,000-token folder that Claude reads once keeps costing on every turn after that. With this server, Claude asks a question about the folder. The server reads the files on your machine, sends them to the other model, and hands Claude only the answer. For code, the server writes the result to disk itself, and Claude gets a one-line receipt.
 
+> **Everything you delegate is sent to the model provider.** With the default endpoint, that is NVIDIA's API trial: its terms limit it to testing, not production, and let NVIDIA use what you send to improve its models. Do not delegate code you may not share with NVIDIA. For confidential work, use a paid endpoint or your own deployment. Details in [Privacy and terms](#privacy-and-terms).
+
 ## What it gave its author
 
 One user, one week (Dec 11–17, 2026), 78 calls:
 
 | | |
 |---|---|
-| Tokens kept out of Claude's context | 3.4 million, net of the instructions Claude wrote and the answers it read (estimated at ≈ 4 characters per token) |
+| Tokens kept out of Claude's context | 3.2 million, net of the instructions Claude wrote and the answers it read, failed calls saving nothing (estimated at ≈ 4 characters per token) |
 | A typical read | 128,000 tokens read by Nemotron, about 2,000 returned to Claude |
 | Average context per Claude request | 223k → 160k tokens (−28 %) |
 | Time per call | 38 s median, 151 s at the 90th percentile |
@@ -120,6 +122,8 @@ All settings are environment variables. Pass them with `claude mcp add -e NAME=v
 nemotron-mcp stats          # week by week: tokens kept out of Claude's context, provider tokens, time
 nemotron-mcp stats --json
 ```
+
+A failed or refused call counts as a cost, never as a saving.
 
 ## Limitations
 

@@ -8,9 +8,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - More secret files are refused by name: `*.env`, `credentials.*`, `secrets.*`, data files such as `prod-secrets.yaml` or `client_secret_123.json`, `*.tfvars.json`, service account keys and `wp-config.php`. The README already promised some of them.
 - A file that contains a private key or a token in a known format is no longer sent, whatever its name.
 
+### Changed
+- The `examples/CLAUDE.md` threshold counts the total size (about 1,500 lines) instead of the number of files, and warns against delegating files Claude will read anyway.
+
 ### Fixed
 - `edit_path` and `output_path` keep the line endings of the file. A CRLF file was silently converted to LF.
 - A forbidden `output_path`, or an `edit_path` file that cannot be sent, is refused before the provider call instead of after.
+- `nemotron-mcp stats` no longer counts the files read or the code written by a failed or refused call as saved. The README figure goes from 3.4 to 3.2 million tokens.
 
 ## [0.1.0] - unreleased
 
