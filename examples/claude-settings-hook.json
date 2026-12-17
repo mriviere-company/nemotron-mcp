@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "nemotron-mcp read-hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,151 @@
+# nemotron-mcp
+
+An [MCP](https://modelcontextprotocol.io) server that lets Claude Code hand big reads and repetitive edits to another model, so they stay out of Claude's context. By default it uses NVIDIA **Nemotron 3 Ultra** (550B parameters, 55B active, 1M-token context) through NVIDIA's API. Any OpenAI-compatible endpoint works too.
+
+[Version française](README.fr.md)
+
+```
+Claude Code ──"summarize src/, give me path:line"──▶ nemotron-mcp ──files──▶ Nemotron 3 Ultra
+     ▲                                                     │
+     └──────────── a few hundred tokens of answer ◀────────┘
+```
+
+Claude re-reads its whole context on every request. A 100,000-token folder that Claude reads once keeps costing on every turn after that. With this server, Claude asks a question about the folder. The server reads the files on your machine, sends them to the other model, and hands Claude only the answer. For code, the server writes the result to disk itself, and Claude gets a one-line receipt.
+
+## What it gave its author
+
+One user, one week (Dec 11–17, 2026), 78 calls:
+
+| | |
+|---|---|
+| Tokens kept out of Claude's context | 3.4 million, net of the instructions Claude wrote and the answers it read (estimated at ≈ 4 characters per token) |
+| A typical read | 128,000 tokens read by Nemotron, about 2,000 returned to Claude |
+| Average context per Claude request | 223k → 160k tokens (−28 %) |
+| Time per call | 38 s median, 151 s at the 90th percentile |
+| Failed or refused calls | 6 of 78 |
+
+That is too short a period to conclude anything. The author also made twice as many requests that week, so the −28 % is a correlation, not proof. And it is not fast: delegate big, slow-to-read work, not quick questions.
+
+## Quick start
+
+You need Python 3.10+ and [uv](https://docs.astral.sh/uv/). Node.js is optional: it is used to check JS/TS syntax after writes.
+
+1. **Get a key.** Create an API key at [build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b) (it starts with `nvapi-`). Read [Privacy and terms](#privacy-and-terms) first.
+2. **Store it outside Claude's config.** Create the file and open it in your editor, so the key never lands in your shell history:
+   ```sh
+   mkdir -p ~/.config/nemotron-mcp && install -m 600 /dev/null ~/.config/nemotron-mcp/env
+   ${EDITOR:-nano} ~/.config/nemotron-mcp/env      # write: NVIDIA_API_KEY=nvapi-...
+   ```
+3. **Install and register the server.**
+   ```sh
+   uv tool install git+https://github.com/OWNER/nemotron-mcp
+   claude mcp add --scope user nemotron -- nemotron-mcp
+   nemotron-mcp check                               # settings, and whether the key is found
+   ```
+4. **Tell Claude when to delegate.** Copy [examples/CLAUDE.md](examples/CLAUDE.md) into your `~/.claude/CLAUDE.md` and adapt it. Without instructions, Claude rarely thinks of using the tool.
+5. **Optional: the read hook.** [examples/claude-settings-hook.json](examples/claude-settings-hook.json) adds a hook to `~/.claude/settings.json`. It refuses full reads of files over 400 lines, so Claude delegates them or reads a targeted range instead.
+
+## The tool
+
+`delegate_to_nemotron(task, file_paths, reasoning_effort, output_path, edit_path)`
+
+| Parameter | |
+|---|---|
+| `task` | What to do and what to return. Ask for short answers: a summary, `path:start-end` locations, or code. |
+| `file_paths` | Files, folders (recursive) or globs (`/project/src/**/*.py`). Folders and globs skip hidden folders, `node_modules`, `vendor`, `dist`, `build`, lockfiles, binaries and files over 400 KB. Lines are numbered, so the model can cite locations. |
+| `reasoning_effort` | `none` for plain reading, `medium` for analysis, `high` for code. |
+| `output_path` | Writes the answer (one whole file) to disk. Returns a one-line receipt. |
+| `edit_path` | Edits an existing file through `SEARCH/REPLACE` blocks anchored on its text, applied by the server, all or nothing. Better than `output_path` for large files. |
+
+What the server checks for you:
+
+- **Citations.** Each `path:line` in an answer is checked against the files sent. Invented paths, files that exist but were not sent, lines past the end of a file and `npm`/`pnpm`/`yarn`/`bun` scripts missing from `package.json` are listed under the answer.
+- **Writes.** A truncated or empty answer is never written. A whole-file answer that would shrink a file by more than 40 % goes to `<file>.nemotron` instead. Edit blocks apply all or nothing, and they still match when the model retyped curly quotes or shifted the indentation.
+- **After writing.** The syntax is checked: JS/TS through `node --check`, Python, JSON. Removed comments are reported, and a comment header dropped from a whole file is put back.
+
+## Safety
+
+**What never leaves your machine.** These files are refused even when Claude names them explicitly:
+- `.env*` files (except `.env.example`, `.sample`, `.template` and `.dist`);
+- keys and certificates (`*.pem`, `*.key`, `*.p12`, `id_*`), Terraform state and variables;
+- credential files (`.netrc`, `.npmrc`, `.pypirc`, `.git-credentials`, `credentials*`, `secrets.*`);
+- shell profiles and histories (`.bashrc`, `.zshrc`, `.bash_history`…);
+- `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.kube`, `~/.docker`, `~/.config/gh`, `~/.config/gcloud`, browser profiles, `~/.claude.json` and Claude's credentials;
+- this server's own key file.
+
+Add your own folders with `NEMOTRON_MCP_BLOCKED_PATHS`. Nothing can be unblocked by configuration. The full list is in [src/nemotron_mcp/policy.py](src/nemotron_mcp/policy.py).
+
+**Where it writes.** Only inside the write roots (your home folder and the temp folder by default; `NEMOTRON_MCP_WRITE_ROOTS` to narrow them). Never into a blocked file or a `.git` folder. Never into a hidden file or folder at the top of your home (`~/.bashrc`, `~/.claude/…`), unless you name that folder as a write root.
+
+**Writes skip Claude Code's Edit prompts.** The server writes files itself, so Claude Code's permission prompts for its Write and Edit tools do not apply. Claude Code asks before each call of the MCP tool, unless you allow it. If you allow it, set `NEMOTRON_MCP_WRITE_ROOTS` to your projects folder, and review changes with `git diff`.
+
+**Logs hold no content.** Each call adds one line to `~/.local/state/nemotron-mcp/calls.jsonl`, readable only by you. A line holds sizes, token counts, duration and errors. The task text and file contents are never logged.
+
+## Privacy and terms
+
+Every file you delegate is sent to the model provider. With the default endpoint, that is NVIDIA's **API trial**. Its terms of service (linked from the [model page](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b), read in December 2026) say, among other things:
+
+- §1.2 and §1.4: the trial is for "limited trial purposes only", "internal testing and evaluation purposes, not in production";
+- §3.3 (iv): NVIDIA collects "User Content and Generated Content to improve NVIDIA products and services, including AI models".
+
+The author paid nothing beyond creating a key, but read the current terms yourself. **Do not delegate code you may not share with NVIDIA.** For confidential or production work, point the server at a paid endpoint or at your own deployment of the model (`NEMOTRON_MCP_BASE_URL`, `NEMOTRON_MCP_MODEL`). The model weights are published under their own license (OpenMDW-1.1).
+
+## Configuration
+
+All settings are environment variables. Pass them with `claude mcp add -e NAME=value …` or set them in your shell.
+
+| Variable | Default | |
+|---|---|---|
+| `NVIDIA_API_KEY` or `NEMOTRON_MCP_API_KEY` | none | The API key. If unset, read from the key file. |
+| `NEMOTRON_MCP_KEY_FILE` | `~/.config/nemotron-mcp/env` | A file with `NVIDIA_API_KEY=…`. Re-read on every call. |
+| `NEMOTRON_MCP_BASE_URL` | `https://integrate.api.nvidia.com/v1` | Any OpenAI-compatible endpoint. |
+| `NEMOTRON_MCP_MODEL` | `nvidia/nemotron-3-ultra-550b-a55b` | The model name at that endpoint. |
+| `NEMOTRON_MCP_WRITE_ROOTS` | home and temp folders | Where writes are allowed (separated by `:`). |
+| `NEMOTRON_MCP_BLOCKED_PATHS` | none | More folders or files never sent (separated by `:`). |
+| `NEMOTRON_MCP_MAX_INPUT_CHARS` | `2500000` | Characters of files sent per call (≈ 700k tokens). Lower it for smaller models. |
+| `NEMOTRON_MCP_MAX_RETURN_CHARS` | `12000` | Longer answers go to a file in `~/.cache/nemotron-mcp`. |
+| `NEMOTRON_MCP_TIMEOUT` | `900` | Seconds before a call gives up. |
+| `NEMOTRON_MCP_LOG` | `~/.local/state/nemotron-mcp/calls.jsonl` | `off` to disable. |
+| `NEMOTRON_MCP_READ_LINE_LIMIT` | `400` | Threshold of the read hook. |
+
+`reasoning_effort` is NVIDIA's extension. If another provider rejects it, the server asks again without it.
+
+## Measure it yourself
+
+```sh
+nemotron-mcp stats          # week by week: tokens kept out of Claude's context, provider tokens, time
+nemotron-mcp stats --json
+```
+
+## Limitations
+
+- **It is slow.** 38 s per call at the median in the author's use, sometimes several minutes. It suits big reads, not quick lookups.
+- **The other model makes mistakes.** The citation check catches some of them, not all. Claude stays responsible for verifying, and for decisions: architecture, debugging, security, review.
+- **Estimates.** The "tokens kept out" figure counts characters and divides by 4.
+- **Tested on Linux.** macOS runs in CI; Windows is untested.
+
+## Uninstall
+
+```sh
+claude mcp remove nemotron
+uv tool uninstall nemotron-mcp
+rm -r ~/.config/nemotron-mcp ~/.local/state/nemotron-mcp ~/.cache/nemotron-mcp
+```
+
+Remove the hook from `~/.claude/settings.json` and the delegation section from your `CLAUDE.md` if you added them.
+
+## FAQ
+
+**Why not a Claude subagent?** A subagent also runs on Claude and counts toward your Claude usage. Here the reading is done by another provider's model.
+
+**Does it work outside Claude Code?** The server works with any MCP client. The read hook and the `CLAUDE.md` example are specific to Claude Code.
+
+**Is this affiliated with NVIDIA or Anthropic?** No. NVIDIA and Nemotron are trademarks of NVIDIA Corporation; Claude is a trademark of Anthropic. This is an independent project.
+
+## Contributing
+
+Bug reports and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security issue, see [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Matthieu Rivière

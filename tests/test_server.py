@@ -1,0 +1,107 @@
+"""The tool end to end, with a fake provider instead of the network."""
+
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from nemotron_mcp import server
+
+
+class FakeProvider:
+    def __init__(self, content, finish_reason="stop"):
+        self.content, self.finish_reason, self.prompts = content, finish_reason, []
+
+    def __call__(self, settings, key, system, prompt, effort):
+        self.prompts.append((system, prompt, effort))
+        return SimpleNamespace(
+            usage=SimpleNamespace(prompt_tokens=1000, completion_tokens=50),
+            choices=[SimpleNamespace(message=SimpleNamespace(content=self.content),
+                                     finish_reason=self.finish_reason)],
+        )
+
+
+@pytest.fixture
+def project(isolated_home, monkeypatch):
+    root = isolated_home / "project"
+    root.mkdir()
+    (root / "app.py").write_text("# The app.\n# Two comment lines.\n\nx = 1\n")
+    (root / ".env").write_text("TOKEN=s3cr3t-value\n")
+    monkeypatch.setenv("NVIDIA_API_KEY", "test-key")
+    return root
+
+
+def install(monkeypatch, content, finish_reason="stop"):
+    fake = FakeProvider(content, finish_reason)
+    monkeypatch.setattr(server, "_complete", fake)
+    return fake
+
+
+def test_answer_mode_never_sends_secrets_and_logs_no_content(project, monkeypatch, isolated_home):
+    fake = install(monkeypatch, "x is set at `app.py:4`.")
+    out = server.delegate_to_nemotron("Where is x set?", [str(project)], "none")
+    assert out.startswith("x is set at")
+    _, prompt, effort = fake.prompts[0]
+    assert "4\tx = 1" in prompt and "s3cr3t" not in prompt and effort == "none"
+    log = (isolated_home / ".local/state/nemotron-mcp/calls.jsonl").read_text()
+    entry = json.loads(log)
+    assert entry["prompt_tokens"] == 1000 and "Where is x" not in log and "s3cr3t" not in log
+
+
+def test_output_path_writes_the_file(project, monkeypatch):
+    install(monkeypatch, "# The app.\n# Two comment lines.\n\nx = 2\n")
+    out = server.delegate_to_nemotron("Set x to 2", [str(project / "app.py")], "high",
+                                      output_path=str(project / "app.py"))
+    assert out.startswith("Written:")
+    assert (project / "app.py").read_text().endswith("x = 2\n")
+
+
+def test_edit_path_applies_blocks(project, monkeypatch):
+    install(monkeypatch, "<<<<<<< SEARCH\n\nx = 1\n=======\n\nx = 3\n>>>>>>> REPLACE\n")
+    out = server.delegate_to_nemotron("Set x to 3", None, "high", edit_path=str(project / "app.py"))
+    assert out.startswith("Applied:"), out
+    assert "x = 3" in (project / "app.py").read_text()
+
+
+def test_python_syntax_error_is_reported(project, monkeypatch):
+    install(monkeypatch, "# The app.\n# Two comment lines.\n\nx = (\n")
+    out = server.delegate_to_nemotron("Break it", None, "high", output_path=str(project / "app.py"))
+    assert "SYNTAX ERROR line 4" in out
+
+
+def test_cut_answer_is_not_written(project, monkeypatch):
+    install(monkeypatch, "x = 9\n", finish_reason="length")
+    out = server.delegate_to_nemotron("Rewrite", None, "high", output_path=str(project / "app.py"))
+    assert out.startswith("NOT WRITTEN")
+    assert (project / "app.py").read_text().endswith("x = 1\n")
+
+
+def test_refusals(project, monkeypatch):
+    install(monkeypatch, "unused")
+    assert server.delegate_to_nemotron("t", None, "high", output_path="/etc/x.conf").startswith("REFUSED")
+    assert server.delegate_to_nemotron("t", None, "high",
+                                       output_path=str(project / ".env")).startswith("REFUSED")
+    assert server.delegate_to_nemotron("t", None, "extreme").startswith("REFUSED")
+    both = server.delegate_to_nemotron("t", None, "high", output_path="a", edit_path="b")
+    assert both.startswith("REFUSED")
+
+
+def test_missing_key(isolated_home, monkeypatch):
+    install(monkeypatch, "unused")
+    assert server.delegate_to_nemotron("t").startswith("ERROR: no API key")
+
+
+def test_key_file(isolated_home, monkeypatch):
+    from nemotron_mcp import config
+
+    key_file = isolated_home / ".config" / "nemotron-mcp" / "env"
+    key_file.parent.mkdir(parents=True)
+    key_file.write_text("export NVIDIA_API_KEY='nvapi-from-file'\n")
+    assert config.api_key(config.load()) == "nvapi-from-file"
+
+
+def test_long_answer_is_truncated_to_a_file(project, monkeypatch):
+    install(monkeypatch, "word " * 5000)
+    monkeypatch.setenv("NEMOTRON_MCP_MAX_RETURN_CHARS", "1000")
+    out = server.delegate_to_nemotron("Summarize", None, "none")
+    assert "truncated" in out and len(out) < 1500
