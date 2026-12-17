@@ -36,6 +36,7 @@ SHELL_FILES = {
 }
 BLOCKED_NAMES = SHELL_FILES | {
     ".netrc", ".npmrc", ".pypirc", ".pgpass", ".git-credentials", ".htpasswd", "wp-config.php",
+    ".claude.json",  # Claude Code's config, with the env of MCP servers; also under CLAUDE_CONFIG_DIR
 }
 BLOCKED_SUFFIXES = (
     ".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx", ".tfvars", ".tfvars.json", ".ovpn",
@@ -51,7 +52,8 @@ SECRET_NAME_RE = re.compile(
     r"|(.*[._-])?service[-_]?account([._-].*)?\.json",      # Google Cloud keys
     re.S,
 )
-SSH_KEY_RE = re.compile(r"id_[\w-]+(\.pub)?")
+# SSH keys (id_rsa, id_ed25519.pub) and identity tokens (id_token.json), not code (id_generator.py).
+SSH_KEY_RE = re.compile(r"id_[\w-]+(\.(pub|txt|json))?")
 # Secrets recognized inside a file, whatever its name: only formats precise enough not to stop ordinary
 # code. A password in clear text has no such format and is not seen.
 SECRET_FORMATS = tuple((kind, re.compile(rx)) for kind, rx in (

@@ -5,7 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Security
-- More secret files are refused by name: `*.env`, `credentials.*`, `secrets.*`, data files such as `prod-secrets.yaml` or `client_secret_123.json`, `*.tfvars.json`, service account keys and `wp-config.php`. The README already promised some of them.
+- More secret files are refused by name: `*.env`, `credentials.*`, `secrets.*`, data files such as `prod-secrets.yaml` or `client_secret_123.json`, `*.tfvars.json`, service account keys, `wp-config.php`, `id_*.txt` and `id_*.json` tokens, and `.claude.json` wherever it is. The README already promised some of them.
 - A file that contains a private key or a token in a known format is no longer sent, whatever its name.
 
 ### Changed

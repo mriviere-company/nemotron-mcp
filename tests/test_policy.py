@@ -20,6 +20,7 @@ from nemotron_mcp.policy import blocked, writable
     "project/k8s/secret.yaml", "project/prod-secrets.yaml", "project/client_secret_123.json",
     "project/infra/prod.auto.tfvars.json", "project/service-account-prod.json",
     "project/my_service_account.json", "site/wp-config.php", "project/.env\nodd",
+    "claude-config/.claude.json", "project/id_token.txt", "project/auth/id_token.json",
 ])
 def test_sensitive_files_are_blocked(isolated_home, rel):
     assert blocked((isolated_home / rel).resolve())
