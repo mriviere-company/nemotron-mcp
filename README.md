@@ -68,12 +68,12 @@ What the server checks for you:
 
 **What never leaves your machine.** These files are refused even when Claude names them explicitly:
 - `.env*` and `*.env` files (except `.env.example`, `.sample`, `.template` and `.dist`);
-- keys and certificates (`*.pem`, `*.key`, `*.p12`, `id_*`), Terraform state and variables;
-- credential files (`.netrc`, `.npmrc`, `.pypirc`, `.git-credentials`, `credentials.*`, `secrets.*`, `wp-config.php`), data files with `secret` or `credentials` as a word in their name (`prod-secrets.yaml`, `client_secret_123.json`) and Google service account keys;
+- keys and certificates (`*.pem`, `*.key`, `*.p12`, `*.ppk`, `id_*`), Terraform state and variables;
+- credential files (`.netrc`, `.npmrc`, `.pypirc`, `.git-credentials`, `.my.cnf`, `.vault-token`, `credentials.*`, `secrets.*`, `wp-config.php`), data files with `secret` or `credentials` as a word in their name (`prod-secrets.yaml`, `client_secret_123.json`) and Google service account keys;
 - shell profiles and histories (`.bashrc`, `.zshrc`, `.bash_history`…);
 - `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.kube`, `~/.docker`, `~/.config/gh`, `~/.config/gcloud`, browser profiles, `~/.claude.json` and Claude's credentials;
 - Claude Code's own records (`~/.claude/projects`, `history.jsonl`, `file-history`, `paste-cache`, `shell-snapshots`…): they keep everything Claude has read, including the files above;
-- this server's own key file;
+- this server's own key file, wherever `NEMOTRON_MCP_KEY_FILE` puts it;
 - any file that contains a private key or a token in a known format (AWS, GitHub, GitLab, Slack, Stripe, Google, NVIDIA, Anthropic, OpenAI, npm), whatever its name. The answer says which file and which line.
 
 A password written in clear text in an ordinary file is **not** recognized.

@@ -35,17 +35,19 @@ SHELL_FILES = {
     ".mysql_history", ".sqlite_history", ".lesshst", ".viminfo",
 }
 BLOCKED_NAMES = SHELL_FILES | {
-    ".netrc", ".npmrc", ".pypirc", ".pgpass", ".git-credentials", ".htpasswd", "wp-config.php",
+    ".netrc", ".npmrc", ".pypirc", ".pgpass", ".git-credentials", ".htpasswd", "wp-config.php", ".my.cnf",
+    ".vault-token",
     ".claude.json",  # Claude Code's config, with the env of MCP servers; also under CLAUDE_CONFIG_DIR
 }
 BLOCKED_SUFFIXES = (
-    ".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx", ".tfvars", ".tfvars.json", ".ovpn",
+    ".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx", ".tfvars", ".tfvars.json", ".ovpn", ".ppk",
 )
 # .env and secrets files hold secrets; their documented templates do not.
 TEMPLATE_SUFFIXES = (".example", ".sample", ".template", ".dist")
 _COPY = r"(\.(local|bak|old|orig|backup))?"
+_STAGE = r"(\.(local|bak|old|orig|backup|prod|production|dev|development|stage|staging|test))?"
 SECRET_NAME_RE = re.compile(
-    r"\.env.*|.*\.env" + _COPY +                            # .env.production, prod.env
+    r"\.env.*|.*\.env" + _STAGE +                           # .env.production, config.env.production
     r"|\.?(secrets?|credentials?)(\.\w+)?"                  # secrets.py, not secret.service.ts
     r"|(.*[._-])?(secrets?|credentials?)([._-].*)?"         # prod-secrets.yaml, client_secret_123.json
     r"\.(json|ya?ml|toml|ini|cfg|conf|properties|xml|csv|txt)" + _COPY +

@@ -107,6 +107,7 @@ def test_missing_key(isolated_home, monkeypatch):
     install(monkeypatch, "unused")
     out = server.delegate_to_nemotron("t")
     assert out.startswith("ERROR: no API key") and "nemotron-mcp setup" in out
+    assert "own terminal" in out and "never ask" in out.lower()
 
 
 def test_key_file(isolated_home, monkeypatch):

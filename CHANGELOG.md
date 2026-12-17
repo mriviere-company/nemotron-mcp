@@ -8,8 +8,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `nemotron-mcp setup`: shows the NVIDIA page where keys are created, asks for the key without displaying it, checks it with a one-token request, saves it readable only by the user, and offers to register the server with Claude Code. A key piped on standard input is checked and saved with no question. The "no API key" error and `nemotron-mcp check` point to it.
 
 ### Security
-- More secret files are refused by name: `*.env`, `credentials.*`, `secrets.*`, data files such as `prod-secrets.yaml` or `client_secret_123.json`, `*.tfvars.json`, service account keys, `wp-config.php`, `id_*.txt` and `id_*.json` tokens, and `.claude.json` wherever it is. The README already promised some of them.
-- A file that contains a private key or a token in a known format is no longer sent, whatever its name.
+- More secret files are refused by name: `*.env`, `credentials.*`, `secrets.*`, data files such as `prod-secrets.yaml` or `client_secret_123.json`, `*.tfvars.json`, service account keys, `wp-config.php`, `id_*.txt` and `id_*.json` tokens, `.my.cnf`, `.vault-token`, `*.ppk`, `*.env.production` and other stages, `.claude.json` wherever it is, and the key file wherever `NEMOTRON_MCP_KEY_FILE` puts it. The README already promised some of them.
+- A file that contains a private key or a token in a known format is no longer sent, whatever its name or encoding (UTF-16 included).
 
 ### Changed
 - The `examples/CLAUDE.md` threshold counts the total size (about 1,500 lines) instead of the number of files, and warns against delegating files Claude will read anyway.

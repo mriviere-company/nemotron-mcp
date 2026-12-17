@@ -66,6 +66,12 @@ def _run(cmd: list[str]) -> subprocess.CompletedProcess | None:
         return None
 
 
+def _gui() -> bool:
+    """A graphical browser can open: elsewhere `webbrowser` may start lynx inside this terminal."""
+    display = os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    return sys.platform in ("darwin", "win32") or bool(display)
+
+
 def _open(url: str) -> bool:
     try:
         return webbrowser.open(url)
@@ -84,6 +90,7 @@ class Terminal:
     run: Callable[[list[str]], subprocess.CompletedProcess | None] = _run
     which: Callable[[str], str | None] = shutil.which
     check: Callable[[Settings, str], tuple[str, str]] = check_key
+    has_browser: Callable[[], bool] = _gui
 
 
 def _yes(answer: str, default: bool) -> bool:
@@ -137,8 +144,15 @@ def _ask_key(term: Terminal, settings: Settings) -> str | None:
     return None
 
 
+def _ephemeral(path: str) -> bool:
+    """A command run through `uvx` lives in uv's cache, which `uv cache prune` deletes."""
+    return any(part.startswith("archive-v") for part in Path(path).parts)
+
+
 def _register(term: Terminal) -> None:
     exe = term.which("nemotron-mcp")
+    if exe and _ephemeral(exe):
+        exe = None
     cmd = ["claude", "mcp", "add", "--scope", "user", "nemotron", "--", exe or "nemotron-mcp"]
     shown = " ".join(shlex.quote(c) for c in cmd)
     if not exe:
@@ -152,7 +166,7 @@ def _register(term: Terminal) -> None:
     if found is not None and found.returncode == 0:
         term.say("Claude Code: the nemotron server is already registered.")
         return
-    if not _yes(term.ask("Register it with Claude Code now? [Y/n] "), True):
+    if not _yes(term.ask(f"Register it with Claude Code now?\n  {shown}\n[Y/n] "), True):
         term.say(f"To register it later:\n  {shown}")
         return
     done = term.run(cmd)
@@ -176,7 +190,7 @@ def interactive(term: Terminal, settings: Settings) -> int:
             if _default_endpoint(settings):
                 term.say(f"Get a key: {config.KEY_PAGE}\n"
                          "  Sign in, click \"Get API Key\", then copy the key (it starts with nvapi-).")
-                if _yes(term.ask("Open this page in your browser? [Y/n] "), True) \
+                if term.has_browser() and _yes(term.ask("Open this page in your browser? [Y/n] "), True) \
                         and not term.open_url(config.KEY_PAGE):
                     term.say("No browser opened: copy the link above.")
             else:
@@ -202,7 +216,8 @@ def piped(term: Terminal, settings: Settings, line: str) -> int:
     """The key read from stdin: checked and saved, with no question."""
     key = _clean(line)
     if not key:
-        term.say("No key on stdin. Nothing changed.")
+        term.say("No key on stdin. Run `nemotron-mcp setup` in a terminal to be asked for it. "
+                 "Nothing changed.")
         return 1
     if not _shape_ok(term, settings, key):
         term.say("Nothing changed.")

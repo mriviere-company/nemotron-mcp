@@ -147,7 +147,8 @@ def collect(file_paths: list[str] | None, numbered: bool, max_chars: int,
             if size + len(body) > max_chars:
                 over_budget += 1
                 continue
-            if found := find_secret(text):
+            # A UTF-16 file read as UTF-8 has a NUL between characters, which hides a token from the check.
+            if found := find_secret(text) or ("\0" in text and find_secret(text.replace("\0", ""))):
                 chunks.append(f"\n--- REFUSED (contains a secret): {path} ---\n")
                 secrets.append(f"{path}:{found[0]} ({found[1]})")
                 continue

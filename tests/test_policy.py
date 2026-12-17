@@ -21,6 +21,8 @@ from nemotron_mcp.policy import blocked, writable
     "project/infra/prod.auto.tfvars.json", "project/service-account-prod.json",
     "project/my_service_account.json", "site/wp-config.php", "project/.env\nodd",
     "claude-config/.claude.json", "project/id_token.txt", "project/auth/id_token.json",
+    ".my.cnf", "project/.my.cnf", "keys/server.ppk", ".vault-token", "project/config.env.production",
+    "project/app.env.staging",
 ])
 def test_sensitive_files_are_blocked(isolated_home, rel):
     assert blocked((isolated_home / rel).resolve())
@@ -79,3 +81,9 @@ def test_claude_config_dir_records_are_blocked(isolated_home, tmp_path, monkeypa
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(custom))
     assert blocked((custom / "projects" / "app" / "session.jsonl").resolve())
     assert not blocked((custom / "CLAUDE.md").resolve())
+
+
+def test_custom_key_file_is_blocked(isolated_home, tmp_path, monkeypatch):
+    key_file = tmp_path / "keys" / "nemotron.env.txt"
+    monkeypatch.setenv("NEMOTRON_MCP_KEY_FILE", str(key_file))
+    assert blocked(key_file.resolve(), config.load().extra_blocked)

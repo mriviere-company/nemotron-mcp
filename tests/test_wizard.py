@@ -84,8 +84,10 @@ class FakeTerminal:
     """Scripted answers; a question nobody scripted fails the test."""
 
     def __init__(self, answers=(), secrets=(), checks=(("ok", ""),), claude=True, installed=True,
-                 get=1, add=(0, "")):
+                 get=1, add=(0, ""), browser=True, exe=EXE):
         self.answers, self.secrets, self.checks = list(answers), list(secrets), list(checks)
+        self.browser, self.exe = browser, exe
+        self.prompts: list[str] = []
         self.claude, self.installed, self.get, self.add = claude, installed, get, add
         self.out: list[str] = []
         self.opened: list[str] = []
@@ -97,6 +99,7 @@ class FakeTerminal:
         return "\n".join(self.out)
 
     def ask(self, prompt):
+        self.prompts.append(prompt)
         if not self.answers:
             pytest.fail(f"unexpected question: {prompt}")
         return self.answers.pop(0)
@@ -124,8 +127,8 @@ class FakeTerminal:
             say=self.out.append, ask=self.ask, ask_secret=self.ask_secret,
             open_url=lambda url: self.opened.append(url) or True, run=self.run,
             which=lambda name: {"claude": "/usr/bin/claude" if self.claude else None,
-                                "nemotron-mcp": EXE if self.installed else None}.get(name),
-            check=self.check,
+                                "nemotron-mcp": self.exe if self.installed else None}.get(name),
+            check=self.check, has_browser=lambda: self.browser,
         )
 
 
@@ -270,3 +273,31 @@ def test_check_points_to_setup(capsys):
 
     assert cli._check() == 1
     assert "nemotron-mcp setup" in capsys.readouterr().out
+
+
+# --- Found by the final review ---------------------------------------------------------------------
+
+def test_register_question_shows_the_command():
+    term = FakeTerminal(answers=["", ""], secrets=[KEY])
+    setup(term)
+    assert " ".join(ADD) in term.prompts[-1]
+
+
+def test_uvx_cache_path_is_not_registered():
+    cached = "/home/u/.cache/uv/archive-v0/AbC123/bin/nemotron-mcp"
+    term = FakeTerminal(answers=[""], secrets=[KEY], exe=cached)
+    code, _ = setup(term)
+    assert code == 0 and term.commands == [] and cached not in term.text
+    assert "claude mcp add --scope user nemotron -- nemotron-mcp" in term.text
+
+
+def test_without_a_graphical_browser_only_the_link_is_shown():
+    term = FakeTerminal(secrets=[KEY], claude=False, browser=False)
+    code, _ = setup(term)
+    assert code == 0 and config.KEY_PAGE in term.text and term.opened == []
+
+
+def test_empty_piped_key_says_to_run_it_in_a_terminal():
+    term = FakeTerminal()
+    assert wizard.piped(term.terminal(), config.load(), "") == 1
+    assert "in a terminal" in term.text

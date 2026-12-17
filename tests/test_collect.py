@@ -83,6 +83,14 @@ def test_file_containing_a_secret_is_not_sent(isolated_home, secret, kind):
     assert f"settings.py:2 ({kind})" in note and secret not in note
 
 
+def test_utf16_file_containing_a_secret_is_not_sent(isolated_home):
+    root = make_project(isolated_home / "project")
+    f = root / "notes.txt"
+    f.write_text("token: ghp_" + RANDOM[:36] + "\n", encoding="utf-16")
+    out = collect([str(f)], numbered=False, max_chars=1_000_000)
+    assert "REFUSED (contains a secret)" in out.text and not out.lines
+
+
 def test_explicit_file_containing_a_secret_is_not_sent(isolated_home):
     root = make_project(isolated_home / "project")
     f = root / "src" / "settings.py"

@@ -106,8 +106,9 @@ def run(task: str, file_paths: list[str] | None, effort: str, output_path: str |
     key = config.api_key(settings)
     if not key:
         entry["error"] = "no_key"
-        return ("ERROR: no API key. Run `nemotron-mcp setup` in a terminal (it shows where to get one), "
-                "then restart the MCP client.")
+        return ("ERROR: no API key. Ask the user to run `nemotron-mcp setup` in their own terminal (it shows "
+                "where to get a key and asks for it), then to restart the MCP client. Never ask for the key "
+                "in this conversation.")
     target = None
     if edit_path:
         target, refusal = writeback.edit_target(edit_path, settings)

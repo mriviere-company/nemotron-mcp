@@ -67,6 +67,10 @@ def load() -> Settings:
     state = _xdg("XDG_STATE_HOME", ".local/state") / "nemotron-mcp"
     log = env.get("NEMOTRON_MCP_LOG", str(state / "calls.jsonl")).strip()
     roots = env.get("NEMOTRON_MCP_WRITE_ROOTS", "")
+    key_file = Path(env.get("NEMOTRON_MCP_KEY_FILE", "").strip() or config_dir() / "env").expanduser()
+    extra = _paths(env.get("NEMOTRON_MCP_BLOCKED_PATHS", ""))
+    if config_dir().resolve() not in key_file.resolve().parents:  # a key file elsewhere is never sent either
+        extra += (key_file.resolve(),)
     try:
         timeout = float(env.get("NEMOTRON_MCP_TIMEOUT", "900"))
     except ValueError:
@@ -74,13 +78,13 @@ def load() -> Settings:
     return Settings(
         model=env.get("NEMOTRON_MCP_MODEL", "").strip() or DEFAULT_MODEL,
         base_url=env.get("NEMOTRON_MCP_BASE_URL", "").strip() or DEFAULT_BASE_URL,
-        key_file=Path(env.get("NEMOTRON_MCP_KEY_FILE", "").strip() or config_dir() / "env").expanduser(),
+        key_file=key_file,
         log_file=None if log.lower() in OFF else Path(log).expanduser(),
         overflow_dir=_xdg("XDG_CACHE_HOME", ".cache") / "nemotron-mcp",
         timeout=timeout,
         max_input_chars=_int("NEMOTRON_MCP_MAX_INPUT_CHARS", 2_500_000),
         max_return_chars=_int("NEMOTRON_MCP_MAX_RETURN_CHARS", 12_000),
-        extra_blocked=_paths(env.get("NEMOTRON_MCP_BLOCKED_PATHS", "")),
+        extra_blocked=extra,
         write_roots=_paths(roots) if roots.strip() else _default_write_roots(),
         read_line_limit=_int("NEMOTRON_MCP_READ_LINE_LIMIT", 400),
     )
