@@ -1,0 +1,62 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+An MCP server with a single tool, `delegate_to_nemotron`: Claude passes file paths and a task, the server reads the files, sends them to an OpenAI-compatible endpoint (NVIDIA Nemotron 3 Ultra by default), and returns only the answer or writes it to disk.
+
+## Commands
+
+```sh
+uv sync                                   # Python 3.10+
+uv run pytest
+uv run pytest tests/test_policy.py::test_writes_stay_inside_roots
+uv run ruff check src tests               # lint; CI runs both on Linux and macOS, Python 3.10–3.13
+uv run nemotron-mcp check                 # effective settings, and whether an API key is found
+```
+
+JS/TS syntax tests need `node` (22+) and the citation tests need `git`; without them they are skipped, not failed.
+
+To try a working copy in Claude Code: `claude mcp add --scope user nemotron-dev -- uv run --directory "$PWD" nemotron-mcp`.
+
+## Architecture
+
+`server.py` holds the tool, the three system prompts and the orchestration (`run`). The mode follows from the arguments:
+
+| Mode | Prompt | Files sent | Result handled by |
+|---|---|---|---|
+| answer (default) | `SYSTEM_ANSWER` | numbered lines | `checks.check` (citations), then truncation to an overflow file |
+| `output_path` | `SYSTEM_FILE` | raw | `writeback.write_output` |
+| `edit_path` | `SYSTEM_EDIT` | raw, target always included | `writeback.write_edits` → `edits.apply_edits` |
+
+A call runs `config.load` → `collect.collect` → `_complete` (the only network call) → the handler above → `_log`. `edit_path` and `output_path` are validated before the provider call, so a refusal costs nothing.
+
+- **`policy.py` is the security boundary.** `blocked()` decides what may be sent (used by `collect` and the read hook); `writable()` decides where writes go, and includes `blocked()`. Both expect resolved paths. `find_secret()` refuses a file for its content; `collect` applies it to every file.
+- **`config.py`, `policy.py` and `hook.py` must stay free of third-party imports**: the `read-hook` command runs on every Claude Code `Read`. For the same reason `cli.py` imports its subcommands lazily.
+- **The read hook fails open**: any error or doubt lets the `Read` through, including for files `blocked()` refuses, since Claude then has to read them itself.
+- **Settings are loaded on every call**, never cached at import.
+- **Errors are returned as text** to Claude, not raised, and recorded as a short code in `entry["error"]`.
+- **Text is processed with `\n` line endings** and `writeback._restore_endings` puts the file's own back. Write through it, or CRLF files get converted.
+- **Failed writes leave the target untouched.** Failed edits and whole-file answers that shrink a file by more than 40 % go to `<file>.nemotron`; cut whole-file answers go to the overflow folder. A syntax error does not block the write: it is reported in the receipt.
+
+### Strings and fields that must change together
+
+- The prompts in `server.py` and their parsers: `MISSING` and the SEARCH/REPLACE markers in `edits.py`, "(not provided)" in `checks.NOT_SENT_RE`.
+- The log fields set through `entry` (`server.py`, `writeback.py`) and those read by `stats.py`.
+- The tool's docstring is what Claude sees as the tool description: update it when behaviour changes.
+- A new environment variable: `config.load`, the list cleared in `tests/conftest.py`, and the configuration table in both READMEs.
+- The version is in both `pyproject.toml` and `src/nemotron_mcp/__init__.py`.
+
+## Tests
+
+No test reaches a real provider: `tests/test_server.py` replaces `server._complete` with `FakeProvider`, so keep its signature in sync. An autouse fixture gives every test a fake `HOME` and clears the key, path and endpoint variables.
+
+## Project rules (from CONTRIBUTING.md)
+
+- Every character returned costs Claude tokens: receipts and errors stay short, and say what happened and what to do next.
+- The policy only gets stricter. Letting a new kind of file reach the provider, or a write reach a new place, needs a clear reason and a test.
+- A bug seen in a real session becomes a test.
+- No silent fixes: when the server repairs a model's output (an anchor, an apostrophe, a comment header), the receipt says so.
+- The log never holds task text, file contents or the API key.
+- The server runs no command other than `git ls-files` and `node --check`.
+- Code, messages and docs are in English. `README.fr.md` is a translation kept in sync by hand: change it with `README.md`.
+- Add an entry under "Unreleased" in `CHANGELOG.md`.
