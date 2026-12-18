@@ -19,7 +19,7 @@ classifiers = [
     "Topic :: Software Development",
 ]
 dependencies = [
-    "mcp>=1.20,<2",
+    "mcp>=1.20,<3",
     "openai>=1.40",
 ]
 
