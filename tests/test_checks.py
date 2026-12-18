@@ -15,11 +15,11 @@ def sent(tmp_path):
     repo = tmp_path / "repo"
     (repo / "packages" / "shared" / "src" / "config").mkdir(parents=True)
     (repo / "packages" / "client" / "src").mkdir(parents=True)
-    (repo / "package.json").write_text(json.dumps({"scripts": {"classify": "x", "wire-audit": "y"}}))
+    (repo / "package.json").write_text(json.dumps({"scripts": {"classify": "x", "wire-audit": "y"}}), encoding="utf-8")
     config = "\n".join(f"export const C{i} = {i};" for i in range(1, 41)) + "\n"
-    (repo / "packages" / "shared" / "src" / "config" / "index.ts").write_text(config)
-    (repo / "packages" / "client" / "src" / "renderer.ts").write_text("let x = 1;\n" * 100)
-    (repo / "packages" / "client" / "src" / "atlas.ts").write_text("export {};\n")
+    (repo / "packages" / "shared" / "src" / "config" / "index.ts").write_text(config, encoding="utf-8")
+    (repo / "packages" / "client" / "src" / "renderer.ts").write_text("let x = 1;\n" * 100, encoding="utf-8")
+    (repo / "packages" / "client" / "src" / "atlas.ts").write_text("export {};\n", encoding="utf-8")
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
     files = [repo / "package.json", repo / "packages/shared/src/config/index.ts",

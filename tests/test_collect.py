@@ -18,12 +18,12 @@ def test_glob_regex():
 
 def make_project(root):
     (root / "src").mkdir(parents=True)
-    (root / "src" / "a.py").write_text("print('a')\n")
-    (root / "src" / "b.py").write_text("x = 1\ny = 2\n")
-    (root / ".env").write_text("TOKEN=s3cr3t-value\n")
+    (root / "src" / "a.py").write_text("print('a')\n", encoding="utf-8")
+    (root / "src" / "b.py").write_text("x = 1\ny = 2\n", encoding="utf-8")
+    (root / ".env").write_text("TOKEN=s3cr3t-value\n", encoding="utf-8")
     (root / "node_modules" / "dep").mkdir(parents=True)
-    (root / "node_modules" / "dep" / "index.js").write_text("module.exports = 1\n")
-    (root / "package-lock.json").write_text("{}\n")
+    (root / "node_modules" / "dep" / "index.js").write_text("module.exports = 1\n", encoding="utf-8")
+    (root / "package-lock.json").write_text("{}\n", encoding="utf-8")
     (root / "logo.png").write_bytes(b"\x89PNG\0\0")
     return root
 
@@ -75,7 +75,7 @@ def test_glob_and_budget(isolated_home):
 ])
 def test_file_containing_a_secret_is_not_sent(isolated_home, secret, kind):
     root = make_project(isolated_home / "project")
-    (root / "src" / "settings.py").write_text(f"DEBUG = 1\nKEY = '{secret}'\n")
+    (root / "src" / "settings.py").write_text(f"DEBUG = 1\nKEY = '{secret}'\n", encoding="utf-8")
     out = collect([str(root)], numbered=True, max_chars=1_000_000)
     assert RANDOM[:16] not in out.text and secret not in out.text
     assert "a.py" in out.text
@@ -94,7 +94,7 @@ def test_utf16_file_containing_a_secret_is_not_sent(isolated_home):
 def test_explicit_file_containing_a_secret_is_not_sent(isolated_home):
     root = make_project(isolated_home / "project")
     f = root / "src" / "settings.py"
-    f.write_text("KEY = 'ghp_" + RANDOM[:36] + "'\n")
+    f.write_text("KEY = 'ghp_" + RANDOM[:36] + "'\n", encoding="utf-8")
     out = collect([str(f)], numbered=False, max_chars=1_000_000)
     assert RANDOM[:16] not in out.text and not out.lines
     assert "REFUSED (contains a secret)" in out.text
@@ -111,5 +111,5 @@ def test_explicit_file_containing_a_secret_is_not_sent(isolated_home):
 def test_placeholders_and_code_about_secrets_are_sent(isolated_home, text):
     root = make_project(isolated_home / "project")
     f = root / "src" / "doc.md"
-    f.write_text(text + "\n")
+    f.write_text(text + "\n", encoding="utf-8")
     assert text in collect([str(f)], numbered=False, max_chars=1_000_000).text

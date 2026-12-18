@@ -139,14 +139,14 @@ def test_no_block_refused():
 @requires_node
 def test_write_edits_all_or_nothing(tmp_path: Path):
     f = tmp_path / "x.ts"
-    f.write_text(SRC)
+    f.write_text(SRC, encoding="utf-8")
     entry: dict = {}
     bad = block("  return t + 40;\n", "  return t;\n") + block("absent\n", "y\n")
     r1 = writeback.write_edits(f, bad, False, entry)
-    intact = f.read_text() == SRC and (tmp_path / "x.ts.nemotron").exists()
+    intact = f.read_text(encoding="utf-8") == SRC and (tmp_path / "x.ts.nemotron").exists()
     entry = {}
     r2 = writeback.write_edits(f, block("  return t + 40;\n", "  return t;\n"), False, entry)
-    applied = "return t;\n" in f.read_text() and not (tmp_path / "x.ts.nemotron").exists()
+    applied = "return t;\n" in f.read_text(encoding="utf-8") and not (tmp_path / "x.ts.nemotron").exists()
     assert r1.startswith("NOT APPLIED: block 2/2")
     assert intact
     assert r2.startswith("Applied")
@@ -225,10 +225,10 @@ def test_merged_jsdoc_refused():
 @requires_node
 def test_title_added_straight_apostrophe_escaped(tmp_path: Path):
     f = tmp_path / "x.test.ts"
-    f.write_text(TITLES)
+    f.write_text(TITLES, encoding="utf-8")
     entry: dict = {}
     r = writeback.write_edits(f, block("  });\n});\n", "  });\n  it('pair d'un côté', () => {});\n});\n"), False, entry)
-    text = f.read_text()
+    text = f.read_text(encoding="utf-8")
     assert "it('pair d\\'un côté', () => {});" in text
     assert "straight apostrophe escaped" in r
     assert "SYNTAX ERROR" not in r
@@ -249,10 +249,10 @@ def test_syntax_line_found_through_a_symlinked_temp_dir(tmp_path: Path, monkeypa
 @requires_node
 def test_other_syntax_error_reported(tmp_path: Path):
     f = tmp_path / "x.test.ts"
-    f.write_text(TITLES)
+    f.write_text(TITLES, encoding="utf-8")
     entry: dict = {}
     r = writeback.write_edits(f, block("    expect(1).toBe(1);\n", "    const x = ;\n"), False, entry)
-    text = f.read_text()
+    text = f.read_text(encoding="utf-8")
     assert "const x = ;" in text
     assert "SYNTAX ERROR line 3" in r
 
@@ -260,10 +260,10 @@ def test_other_syntax_error_reported(tmp_path: Path):
 def test_straight_apostrophe_in_existing_line_untouched(tmp_path: Path):
     src = 'const a = "l\'idée";\nconst b = 1;\n'
     f = tmp_path / "x.ts"
-    f.write_text(src)
+    f.write_text(src, encoding="utf-8")
     entry: dict = {}
     r = writeback.write_edits(f, block("const b = 1;\n", "const b = 2;\n"), False, entry)
-    text = f.read_text()
+    text = f.read_text(encoding="utf-8")
     assert text == 'const a = "l\'idée";\nconst b = 2;\n'
     assert "apostrophe escaped" not in r
 
@@ -271,7 +271,7 @@ def test_straight_apostrophe_in_existing_line_untouched(tmp_path: Path):
 @requires_node
 def test_already_broken_file_not_checked(tmp_path: Path):
     f = tmp_path / "x.ts"
-    f.write_text("const = ;\nconst b = 1;\n")
+    f.write_text("const = ;\nconst b = 1;\n", encoding="utf-8")
     entry: dict = {}
     r = writeback.write_edits(f, block("const b = 1;\n", "const b = 2;\n"), False, entry)
     assert r.startswith("Applied")
@@ -282,7 +282,7 @@ def test_already_broken_file_not_checked(tmp_path: Path):
 def test_typescript_enum_parameter_property_accepted(tmp_path: Path):
     src = "enum E { A }\nclass C { constructor(readonly s: 'a' | 'b') {} }\nconst b = 1;\n"
     f = tmp_path / "x.ts"
-    f.write_text(src)
+    f.write_text(src, encoding="utf-8")
     entry: dict = {}
     r = writeback.write_edits(f, block("const b = 1;\n", "const b = 2;\n"), False, entry)
     assert r.startswith("Applied")
@@ -292,7 +292,7 @@ def test_typescript_enum_parameter_property_accepted(tmp_path: Path):
 def test_blocks_removing_comment_noted(tmp_path: Path):
     src = "const a = 1;\n// keep this comment\nconst b = 2;\n"
     f = tmp_path / "x.ts"
-    f.write_text(src)
+    f.write_text(src, encoding="utf-8")
     entry: dict = {}
     r = writeback.write_edits(f, block("const a = 1;\n// keep this comment\n", "const a = 1;\n"), False, entry)
     assert "1 comment line(s) removed" in r
@@ -303,10 +303,10 @@ def test_blocks_removing_comment_noted(tmp_path: Path):
 def test_whole_file_loses_comment_header_restored(tmp_path: Path, settings: Settings):
     old = "// Generates the board.\n// Fourteen squares per skin.\n\nimport x from 'y';\nconst a = 1;\n"
     f = tmp_path / "x.ts"
-    f.write_text(old)
+    f.write_text(old, encoding="utf-8")
     entry: dict = {}
     r = writeback.write_output(str(f), "import x from 'y';\nconst a = 2;\n", False, entry, settings)
-    text = f.read_text()
+    text = f.read_text(encoding="utf-8")
     expected = "// Generates the board.\n// Fourteen squares per skin.\n\nimport x from 'y';\nconst a = 2;\n"
     assert text == expected
     assert "comment header restored (2 lines)" in r
@@ -316,10 +316,10 @@ def test_whole_file_loses_comment_header_restored(tmp_path: Path, settings: Sett
 def test_whole_file_header_rewritten_kept_loss_noted(tmp_path: Path, settings: Settings):
     old = "// Generates the board.\n// Fourteen squares per skin.\nconst a = 1;\n"
     f = tmp_path / "x.ts"
-    f.write_text(old)
+    f.write_text(old, encoding="utf-8")
     entry: dict = {}
     r = writeback.write_output(str(f), "// The board of bodies.\nconst a = 2;\n", False, entry, settings)
-    text = f.read_text()
+    text = f.read_text(encoding="utf-8")
     assert text.startswith("// The board of bodies.")
     assert "restored" not in r
     assert "2 comment line(s)" in r
@@ -330,7 +330,7 @@ def test_new_whole_file_syntax_checked(tmp_path: Path, settings: Settings):
     f = tmp_path / "neuf.test.ts"
     entry: dict = {}
     r = writeback.write_output(str(f), "it('d'abord', () => {});\n", False, entry, settings)
-    text = f.read_text()
+    text = f.read_text(encoding="utf-8")
     assert "it('d\\'abord', () => {});" in text
     assert "straight apostrophe escaped" in r
 

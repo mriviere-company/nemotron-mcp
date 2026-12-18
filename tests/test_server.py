@@ -25,8 +25,8 @@ class FakeProvider:
 def project(isolated_home, monkeypatch):
     root = isolated_home / "project"
     root.mkdir()
-    (root / "app.py").write_text("# The app.\n# Two comment lines.\n\nx = 1\n")
-    (root / ".env").write_text("TOKEN=s3cr3t-value\n")
+    (root / "app.py").write_text("# The app.\n# Two comment lines.\n\nx = 1\n", encoding="utf-8")
+    (root / ".env").write_text("TOKEN=s3cr3t-value\n", encoding="utf-8")
     monkeypatch.setenv("NVIDIA_API_KEY", "test-key")
     return root
 
@@ -43,7 +43,7 @@ def test_answer_mode_never_sends_secrets_and_logs_no_content(project, monkeypatc
     assert out.startswith("x is set at")
     _, prompt, effort = fake.prompts[0]
     assert "4\tx = 1" in prompt and "s3cr3t" not in prompt and effort == "none"
-    log = (isolated_home / ".local/state/nemotron-mcp/calls.jsonl").read_text()
+    log = (isolated_home / ".local/state/nemotron-mcp/calls.jsonl").read_text(encoding="utf-8")
     entry = json.loads(log)
     assert entry["prompt_tokens"] == 1000 and "Where is x" not in log and "s3cr3t" not in log
 
@@ -53,14 +53,14 @@ def test_output_path_writes_the_file(project, monkeypatch):
     out = server.delegate_to_nemotron("Set x to 2", [str(project / "app.py")], "high",
                                       output_path=str(project / "app.py"))
     assert out.startswith("Written:")
-    assert (project / "app.py").read_text().endswith("x = 2\n")
+    assert (project / "app.py").read_text(encoding="utf-8").endswith("x = 2\n")
 
 
 def test_edit_path_applies_blocks(project, monkeypatch):
     install(monkeypatch, "<<<<<<< SEARCH\n\nx = 1\n=======\n\nx = 3\n>>>>>>> REPLACE\n")
     out = server.delegate_to_nemotron("Set x to 3", None, "high", edit_path=str(project / "app.py"))
     assert out.startswith("Applied:"), out
-    assert "x = 3" in (project / "app.py").read_text()
+    assert "x = 3" in (project / "app.py").read_text(encoding="utf-8")
 
 
 def test_python_syntax_error_is_reported(project, monkeypatch):
@@ -73,7 +73,7 @@ def test_cut_answer_is_not_written(project, monkeypatch):
     install(monkeypatch, "x = 9\n", finish_reason="length")
     out = server.delegate_to_nemotron("Rewrite", None, "high", output_path=str(project / "app.py"))
     assert out.startswith("NOT WRITTEN")
-    assert (project / "app.py").read_text().endswith("x = 1\n")
+    assert (project / "app.py").read_text(encoding="utf-8").endswith("x = 1\n")
 
 
 def test_refusals(project, monkeypatch):
@@ -97,7 +97,7 @@ def test_forbidden_output_path_costs_no_provider_call(project, monkeypatch, rel)
 def test_edit_path_that_cannot_be_sent_costs_no_provider_call(project, monkeypatch):
     fake = install(monkeypatch, "unused")
     f = project / "settings.py"
-    f.write_text("KEY = 'ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8" + "'\n")
+    f.write_text("KEY = 'ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8" + "'\n", encoding="utf-8")
     out = server.delegate_to_nemotron("t", None, "high", edit_path=str(f))
     assert out.startswith("REFUSED: edit_path") and "settings.py:1 (GitHub token)" in out
     assert fake.prompts == []
@@ -115,7 +115,7 @@ def test_key_file(isolated_home, monkeypatch):
 
     key_file = isolated_home / ".config" / "nemotron-mcp" / "env"
     key_file.parent.mkdir(parents=True)
-    key_file.write_text("export NVIDIA_API_KEY='nvapi-from-file'\n")
+    key_file.write_text("export NVIDIA_API_KEY='nvapi-from-file'\n", encoding="utf-8")
     assert config.api_key(config.load()) == "nvapi-from-file"
 
 

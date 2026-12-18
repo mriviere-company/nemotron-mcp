@@ -1,3 +1,4 @@
+import os
 import stat
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,22 +16,28 @@ def mode(path: Path) -> int:
     return stat.S_IMODE(path.stat().st_mode)
 
 
+def private(path: Path) -> bool:
+    """Readable only by the user. On Windows chmod cannot express it (the profile's ACL does), so only
+    POSIX modes are checked."""
+    return os.name != "posix" or mode(path) == (0o700 if path.is_dir() else 0o600)
+
+
 # --- Saving and checking a key ---------------------------------------------------------------------
 
 def test_save_key_writes_a_private_file(tmp_path):
     f = tmp_path / "cfg" / "env"
     wizard.save_key(f, "nvapi-abc")
-    assert f.read_text() == "NVIDIA_API_KEY=nvapi-abc\n"
-    assert mode(f) == 0o600 and mode(f.parent) == 0o700
+    assert f.read_text(encoding="utf-8") == "NVIDIA_API_KEY=nvapi-abc\n"
+    assert private(f) and private(f.parent)
 
 
 def test_save_key_replaces_a_readable_file(tmp_path):
     f = tmp_path / "cfg" / "env"
     f.parent.mkdir()
-    f.write_text("NVIDIA_API_KEY=old\n")
+    f.write_text("NVIDIA_API_KEY=old\n", encoding="utf-8")
     f.chmod(0o644)
     wizard.save_key(f, "nvapi-new")
-    assert f.read_text() == "NVIDIA_API_KEY=nvapi-new\n" and mode(f) == 0o600
+    assert f.read_text(encoding="utf-8") == "NVIDIA_API_KEY=nvapi-new\n" and private(f)
     assert [p.name for p in f.parent.iterdir()] == ["env"]
 
 
@@ -138,7 +145,7 @@ class FakeTerminal:
 
 def saved_key(settings) -> str | None:
     f = settings.key_file
-    return f.read_text().removeprefix("NVIDIA_API_KEY=").strip() if f.exists() else None
+    return f.read_text(encoding="utf-8").removeprefix("NVIDIA_API_KEY=").strip() if f.exists() else None
 
 
 def setup(term: FakeTerminal) -> tuple[int, config.Settings]:
@@ -149,7 +156,7 @@ def setup(term: FakeTerminal) -> tuple[int, config.Settings]:
 def test_new_key_is_checked_saved_and_registered():
     term = FakeTerminal(answers=["", ""], secrets=[f"  {KEY}\n"])
     code, settings = setup(term)
-    assert code == 0 and saved_key(settings) == KEY and mode(settings.key_file) == 0o600
+    assert code == 0 and saved_key(settings) == KEY and private(settings.key_file)
     assert config.KEY_PAGE in term.text and term.opened == [config.KEY_PAGE]
     assert term.checked == [KEY] and term.commands[-1] == ADD
     assert KEY not in term.text and KEY[-12:] not in term.text
@@ -321,6 +328,7 @@ def test_save_failure_is_reported_without_traceback(monkeypatch):
     assert wizard.piped(term.terminal(), settings, KEY) == 1 and "Could not save the key" in term.text
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
 def test_kept_key_file_readable_by_others_is_tightened():
     settings = config.load()
     wizard.save_key(settings.key_file, KEY)
@@ -381,6 +389,7 @@ def test_kept_key_file_left_alone_off_posix(monkeypatch):
     settings = config.load()
     wizard.save_key(settings.key_file, KEY)
     settings.key_file.chmod(0o644)
+    before = mode(settings.key_file)
     term = FakeTerminal(answers=[""], claude=False)
     setup(term)
-    assert mode(settings.key_file) == 0o644 and "readable only by you" not in term.text
+    assert mode(settings.key_file) == before and "readable only by you" not in term.text
