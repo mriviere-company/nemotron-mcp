@@ -11,6 +11,7 @@ def isolated_home(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))  # what Path.home() reads on Windows
     for var in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "NEMOTRON_MCP_API_KEY",
                 "NVIDIA_API_KEY", "NEMOTRON_MCP_KEY_FILE", "NEMOTRON_MCP_LOG", "NEMOTRON_MCP_WRITE_ROOTS",
                 "NEMOTRON_MCP_BLOCKED_PATHS", "NEMOTRON_MCP_MODEL", "NEMOTRON_MCP_BASE_URL",

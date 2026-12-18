@@ -374,3 +374,13 @@ def test_main_asks_only_on_a_terminal(monkeypatch, tty):
     term = FakeTerminal(answers=["", ""] if tty else [], secrets=[KEY] if tty else [])
     assert wizard.main(term.terminal()) == 0
     assert bool(term.prompts) == tty and saved_key(config.load()) == KEY
+
+
+def test_kept_key_file_left_alone_off_posix(monkeypatch):
+    monkeypatch.setattr(wizard, "POSIX", False, raising=False)
+    settings = config.load()
+    wizard.save_key(settings.key_file, KEY)
+    settings.key_file.chmod(0o644)
+    term = FakeTerminal(answers=[""], claude=False)
+    setup(term)
+    assert mode(settings.key_file) == 0o644 and "readable only by you" not in term.text

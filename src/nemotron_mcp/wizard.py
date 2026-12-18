@@ -22,6 +22,7 @@ PRIVACY = (
     "Do not delegate code you may not share with NVIDIA (README, \"Privacy and terms\")."
 )
 TRIES = 3
+POSIX = os.name == "posix"
 
 
 def save_key(path: Path, key: str) -> None:
@@ -136,7 +137,9 @@ def _saved(term: Terminal, settings: Settings, key: str) -> bool:
 
 
 def _tighten(term: Terminal, settings: Settings) -> None:
-    """A kept key file that others can read is made private."""
+    """A kept key file that others can read is made private (POSIX: on Windows chmod only sets read-only)."""
+    if not POSIX:
+        return
     f = settings.key_file
     try:
         if f.is_file() and f.stat().st_mode & 0o077:
