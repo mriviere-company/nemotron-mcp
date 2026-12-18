@@ -92,3 +92,12 @@ def test_changelog_section(tmp_path):
     assert build.changelog_section(tmp_path, "0.2.0") == "### Added\n- x"
     with pytest.raises(SystemExit):
         build.changelog_section(tmp_path, "0.3.0")
+
+
+def test_main_writes_notes_into_a_new_folder(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(build, "_npx", lambda *args: calls.append(args[0]))
+    notes = tmp_path / "new" / "notes.md"
+    assert build.main(["--tag", "v" + nemotron_mcp.__version__, "--notes", str(notes),
+                       "--out", str(tmp_path / "out")]) == 0
+    assert notes.read_text(encoding="utf-8").strip() and calls == ["validate", "pack"]

@@ -82,7 +82,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     ver = check_tag(ROOT, args.tag) if args.tag else version(ROOT)
     if args.notes:
-        Path(args.notes).write_text(changelog_section(ROOT, ver) + "\n", encoding="utf-8")
+        notes = Path(args.notes)
+        notes.parent.mkdir(parents=True, exist_ok=True)
+        notes.write_text(changelog_section(ROOT, ver) + "\n", encoding="utf-8")
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     target = out / f"nemotron-mcp-{ver}.mcpb"
