@@ -1,0 +1,22 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python3 scripts/build_mcpb.py --tag "$GITHUB_REF_NAME" --notes notes.md
+      # A draft: the author installs this exact file in Claude Desktop, then publishes the release.
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.mcpb --draft --title "$GITHUB_REF_NAME" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
