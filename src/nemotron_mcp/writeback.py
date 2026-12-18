@@ -55,7 +55,7 @@ def _node_error(text: str, suffix: str) -> tuple[int, str] | None:
     if not node:
         return None
     with tempfile.TemporaryDirectory(prefix="nemotron-mcp-check-") as d:
-        f = Path(d) / f"check{suffix}"
+        f = Path(d).resolve() / f"check{suffix}"  # node prints the real path (macOS: /private/var/…)
         f.write_text(text, encoding="utf-8")
         args = [node, "--check", "--no-warnings"]
         if NODE_SUFFIXES[suffix]:
@@ -67,7 +67,7 @@ def _node_error(text: str, suffix: str) -> tuple[int, str] | None:
     if r.returncode == 0 or "bad option" in r.stderr:
         return None
     err = r.stderr.replace(str(f), "")
-    m = re.search(r"^:(\d+)", err, re.M)
+    m = re.search(rf"^(?:.*{re.escape(f.name)})?:(\d+)", err, re.M)
     msg = next((l.strip() for l in err.splitlines() if "Error" in l), err.strip()[:120] or "rejected")
     return (int(m.group(1)) if m else 0), msg[:160]
 

@@ -19,6 +19,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A forbidden `output_path`, or an `edit_path` file that cannot be sent, is refused before the provider call instead of after.
 - `nemotron-mcp stats` no longer counts the files read or the code written by a failed or refused call as saved. The README figure goes from 3.4 to 3.2 million tokens.
 - Mixed-ending files of 200 lines or more could get one untouched line's ending changed near an edit.
+- On macOS, a JS or TS syntax error was reported at line 0 and straight apostrophes in test titles were not repaired: node prints the temporary file's real path (`/private/var/…`).
 
 ## [0.1.0] - unreleased
 

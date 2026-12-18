@@ -235,6 +235,18 @@ def test_title_added_straight_apostrophe_escaped(tmp_path: Path):
 
 
 @requires_node
+def test_syntax_line_found_through_a_symlinked_temp_dir(tmp_path: Path, monkeypatch):
+    # macOS: /var/folders is a link to /private/var/folders, and node prints the real path.
+    import tempfile
+
+    real = tmp_path / "real"
+    real.mkdir()
+    (tmp_path / "link").symlink_to(real)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "link"))
+    assert writeback._node_error("const a = 1;\nconst x = ;\n", ".js")[0] == 2
+
+
+@requires_node
 def test_other_syntax_error_reported(tmp_path: Path):
     f = tmp_path / "x.test.ts"
     f.write_text(TITLES)
