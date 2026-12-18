@@ -67,11 +67,15 @@ def glob_regex(pattern: str) -> re.Pattern[str]:
 
 def _walk(base: Path, extra: tuple[Path, ...]) -> Iterator[Path]:
     for root, dirs, files in os.walk(base):
-        dirs[:] = sorted(
-            d for d in dirs
-            if d not in SKIP_DIRS and not d.startswith(".") and not blocked(Path(root, d).resolve(), extra)
-            and hidden_home_folder(Path(root, d).resolve()) is None
-        )
+        kept = []
+        for d in dirs:
+            if d in SKIP_DIRS or d.startswith("."):
+                continue
+            rp = Path(root, d).resolve()
+            # Skip AppData or Library when the walk meets them, not what a walk started inside them finds.
+            if not blocked(rp, extra) and hidden_home_folder(rp) != rp:
+                kept.append(d)
+        dirs[:] = sorted(kept)
         for name in sorted(files):
             yield Path(root, name)
 

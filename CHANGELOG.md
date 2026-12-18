@@ -12,7 +12,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Security
 - Claude Desktop's configuration folders (`claude_desktop_config.json` holds the env of every MCP server), and the browser and tool secret folders under `AppData` and `~/Library`, are refused.
 - `AppData` and `~/Library` are treated like hidden home folders: folder walks skip them and writes there are refused (startup programs, login agents).
-- On Windows, files reached through `\\wsl.localhost` or `\\wsl$` get the home rules of their WSL home.
+- On Windows, files reached through `\\wsl.localhost` or `\\wsl$` get the home rules of their WSL home; from WSL, `/mnt/<drive>/Users/<name>` gets those of a Windows home.
 - More secret files are refused by name: `*.env`, `credentials.*`, `secrets.*`, data files such as `prod-secrets.yaml` or `client_secret_123.json`, `*.tfvars.json`, service account keys, `wp-config.php`, `id_*.txt` and `id_*.json` tokens, `.my.cnf`, `.vault-token`, `*.ppk`, `*.env.production` and other stages, `.claude.json` wherever it is, and the key file wherever `NEMOTRON_MCP_KEY_FILE` puts it. The README already promised some of them.
 - A file that contains a private key or a token in a known format is no longer sent, whatever its name or encoding (UTF-16 included).
 
@@ -20,7 +20,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The `examples/CLAUDE.md` threshold counts the total size (about 1,500 lines) instead of the number of files, and warns against delegating files Claude will read anyway. It also says to pass a `limit` for a deliberate full read when the read hook is on.
 
 ### Fixed
-- `NEMOTRON_MCP_BLOCKED_PATHS` entries in quotes ("Copy as path" on Windows) were not blocked.
+- `NEMOTRON_MCP_BLOCKED_PATHS` entries in quotes ("Copy as path" on Windows) or pasted several at once were not blocked, and a `\\wsl$` entry did not match the same folder reached through `\\wsl.localhost` (or the reverse).
 - `edit_path` and `output_path` keep the line endings of the file. A CRLF file was silently converted to LF.
 - A forbidden `output_path`, or an `edit_path` file that cannot be sent, is refused before the provider call instead of after.
 - `nemotron-mcp stats` no longer counts the files read or the code written by a failed or refused call as saved. The README figure goes from 3.4 to 3.2 million tokens.

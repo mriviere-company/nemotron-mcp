@@ -7,6 +7,7 @@ Settings are read on each call (not cached at import), so tests and long-running
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,11 +32,11 @@ def config_dir() -> Path:
 
 
 def _paths(value: str) -> tuple[Path, ...]:
-    """Paths separated by os.pathsep. Quotes ("Copy as path" on Windows) are dropped, and so is an
-    unsubstituted ${...} placeholder left by an extension host."""
+    """Paths separated by os.pathsep or line breaks, or each in double quotes ("Copy as path" on Windows,
+    several at once). An unsubstituted ${...} placeholder left by an extension host is dropped."""
     out = []
-    for p in value.split(os.pathsep):
-        p = p.strip().strip("\"'").strip()
+    for m in re.finditer(rf'"([^"]*)"|([^"\r\n{re.escape(os.pathsep)}]+)', value):
+        p = (m.group(1) if m.group(1) is not None else m.group(2)).strip().strip("'").strip()
         if p and not p.startswith("${"):
             out.append(Path(p).expanduser().resolve())
     return tuple(out)

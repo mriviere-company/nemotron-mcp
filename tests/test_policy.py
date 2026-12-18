@@ -1,11 +1,11 @@
 import os
 import sys
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 import pytest
 
 from nemotron_mcp import config
-from nemotron_mcp.policy import blocked, writable, wsl_home
+from nemotron_mcp.policy import blocked, hidden_home_folder, writable, wsl_home
 
 
 @pytest.mark.parametrize("rel", [
@@ -168,3 +168,34 @@ def test_unsubstituted_placeholder_ignored(isolated_home, monkeypatch):
 def test_case_variants_blocked_on_windows(isolated_home):
     p = Path(str(isolated_home / "AppData/Roaming/Claude/x.json").lower())
     assert blocked(p.resolve())
+
+
+
+# --- Found by the final review ---------------------------------------------------------------------
+
+def test_blocked_paths_pasted_together(isolated_home, tmp_path):
+    a, b, c = tmp_path / "a", tmp_path / "b", tmp_path / "c d"
+    for value in (f'"{a}"\r\n"{b}"\r\n"{c}"', f'"{a}""{b}""{c}"', f"{a}\n{b}\n{c}"):
+        assert config._paths(value) == (a.resolve(), b.resolve(), c.resolve()), value
+
+
+def test_both_wsl_spellings_match_blocked_entries():
+    for entry, f in ((r"\\wsl$\Ubuntu\home\edr\docs", r"\\wsl.localhost\Ubuntu\home\edr\docs\a.txt"),
+                     (r"\\wsl.localhost\Ubuntu\home\edr\docs", r"\\wsl$\ubuntu\home\edr\docs\a.txt")):
+        assert blocked(W(f), (W(entry),)), (entry, f)
+
+
+@pytest.mark.parametrize("p", [
+    PurePosixPath("/mnt/c/Users/u/AppData/Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude/x.json"),
+    PurePosixPath("/mnt/c/Users/u/AppData/Roaming/Claude/claude_desktop_config.json"),
+    PurePosixPath("/mnt/d/users/u/.ssh/config"),
+    W(r"\\wsl.localhost\Ubuntu\mnt\c\Users\u\AppData\Roaming\Claude\claude_desktop_config.json"),
+])
+def test_windows_home_seen_from_wsl(p):
+    assert blocked(p)
+
+
+def test_windows_home_seen_from_wsl_hides_appdata():
+    appdata = PurePosixPath("/mnt/c/Users/u/AppData")
+    assert hidden_home_folder(appdata / "Roaming" / "x") == appdata
+    assert not blocked(PurePosixPath("/mnt/c/Users/u/projects/app/main.py"))

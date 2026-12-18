@@ -100,13 +100,36 @@ def claude_dir() -> Path:
     return (Path(custom).expanduser() if custom else _home() / ".claude").resolve()
 
 
+def _wsl_drive(path: PurePath) -> bool:
+    return (isinstance(path, PureWindowsPath) and path.drive.startswith("\\\\")
+            and path.drive[2:].split("\\")[0].lower() in WSL_HOSTS)
+
+
+def canonical(path: PurePath) -> PurePath:
+    r"""\\wsl$\<distro>\... spelled \\wsl.localhost\<distro>\..., so both spellings match the same rules."""
+    if _wsl_drive(path) and path.drive[2:].split("\\")[0].lower() == "wsl$":
+        distro = path.drive[2:].split("\\")[1]
+        return type(path)(f"\\\\wsl.localhost\\{distro}\\", *path.parts[1:])
+    return path
+
+
+def windows_home(path: PurePath) -> PurePath | None:
+    r"""The Windows home of a path seen from WSL: /mnt/c/Users/<name>, or the same through \\wsl.localhost."""
+    parts = path.parts
+    if isinstance(path, PureWindowsPath) and not _wsl_drive(path):
+        return None
+    if not isinstance(path, PureWindowsPath) and parts[:1] != ("/",):
+        return None
+    if len(parts) >= 5 and parts[1].lower() == "mnt" and len(parts[2]) == 1 and parts[3].lower() == "users":
+        return type(path)(*parts[:5])
+    return None
+
+
 def wsl_home(path: PurePath) -> PurePath | None:
     r"""The WSL home (\\wsl.localhost\<distro>\home\<user>, or ...\root) of a Windows path into WSL.
 
     Pure: never touches the filesystem (listing \\wsl.localhost would start WSL)."""
-    if not isinstance(path, PureWindowsPath) or not path.drive.startswith("\\\\"):
-        return None
-    if path.drive[2:].split("\\")[0].lower() not in WSL_HOSTS:
+    if not _wsl_drive(path):
         return None
     parts = path.parts
     if len(parts) >= 3 and parts[1].lower() == "home":
@@ -117,9 +140,8 @@ def wsl_home(path: PurePath) -> PurePath | None:
 
 
 def homes(path: PurePath) -> list[PurePath]:
-    """The home folders whose rules apply to this path: the user's, and its WSL home if it has one."""
-    wsl = wsl_home(path)
-    return [_home(), wsl] if wsl else [_home()]
+    """The home folders whose rules apply to this path: the user's, and its WSL or Windows home if any."""
+    return [_home(), *(h for h in (wsl_home(path), windows_home(path)) if h)]
 
 
 def hidden_home_folder(path: PurePath) -> PurePath | None:
@@ -145,8 +167,9 @@ def blocked_dirs(extra: Iterable[Path] = ()) -> list[Path]:
     )
 
 
-def _wsl_blocked_dirs(home: PurePath) -> list[PurePath]:
-    """The same rules under a WSL home (CLAUDE_CONFIG_DIR and XDG variables concern the local home only)."""
+def _other_home_dirs(home: PurePath) -> list[PurePath]:
+    """The same rules under a WSL or Windows home (CLAUDE_CONFIG_DIR and XDG variables concern the local home
+    only)."""
     return ([home / d for d in BLOCKED_HOME_DIRS] + [home / ".claude" / r for r in CLAUDE_RECORDS]
             + [home / ".config" / "nemotron-mcp"])
 
@@ -173,12 +196,13 @@ def blocked(path: PurePath, extra: Iterable[Path] = ()) -> bool:
     # Terraform state holds secrets in clear text, dated backups included (terraform.tfstate.2026-10-28).
     if ".tfstate" in name:
         return True
-    dirs: list[PurePath] = list(blocked_dirs(extra))
+    path = canonical(path)
+    dirs: list[PurePath] = [canonical(d) for d in blocked_dirs(extra)]
     for home in homes(path):
         if any(path == home / f for f in BLOCKED_HOME_FILES) or _in_blocked_glob(path, home):
             return True
         if home != _home():
-            dirs += _wsl_blocked_dirs(home)
+            dirs += _other_home_dirs(home)
     return any(path == d or d in path.parents for d in dirs)
 
 
@@ -203,7 +227,8 @@ def writable(path: PurePath, roots: Iterable[PurePath], extra: Iterable[Path] = 
     """
     if blocked(path, extra) or ".git" in path.parts:
         return False
-    roots = list(roots)
+    path = canonical(path)
+    roots = [canonical(r) for r in roots]
     if wsl and (home := wsl_home(path)):
         roots.append(home)
     inside = [r for r in roots if path == r or r in path.parents]

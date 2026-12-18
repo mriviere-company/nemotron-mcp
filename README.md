@@ -53,7 +53,7 @@ On Windows and macOS, the server also installs as a Claude Desktop extension.
 1. Download `nemotron-mcp-<version>.mcpb` from the [latest release](https://github.com/mriviere-company/nemotron-mcp/releases/latest).
 2. Double-click it, or drag it into Claude Desktop (or Settings › Extensions › Install Extension).
 3. Paste your NVIDIA key when asked ([build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b): sign in, "Get API Key"). Read [Privacy and terms](#privacy-and-terms) first.
-4. Optional: list folders that must never be sent, separated by `;` on Windows and `:` on macOS. Paths copied with "Copy as path" (quotes included) work.
+4. Optional: list folders that must never be sent, separated by `;` on Windows and `:` on macOS. Paths copied with "Copy as path", quotes included and several at once, work. Give WSL folders as `\\wsl.localhost\<distro>\home\<you>\…`: a Linux path such as `/home/you/…` does nothing in the Windows extension.
 
 What to know:
 - **Claude needs full paths.** In a chat, Claude only knows the paths you type, or those another extension such as Filesystem gives it. Files attached to a chat are not on disk for the server.
@@ -96,7 +96,7 @@ What the server checks for you:
 
 A password written in clear text in an ordinary file is **not** recognized.
 
-**WSL.** On Windows, a file reached through `\\wsl.localhost\<distro>\…` or `\\wsl$\…` gets the same rules, relative to its WSL home (`~/.ssh`, `~/.claude`, hidden folders…).
+**WSL.** On Windows, a file reached through `\\wsl.localhost\<distro>\…` or `\\wsl$\…` gets the same rules, relative to its WSL home (`~/.ssh`, `~/.claude`, hidden folders…). The other way round, from WSL, `/mnt/c/Users/<name>` gets the rules of a Windows home (`AppData`, Claude Desktop's folders…).
 
 Add your own folders with `NEMOTRON_MCP_BLOCKED_PATHS`. Nothing can be unblocked by configuration. The full list is in [src/nemotron_mcp/policy.py](src/nemotron_mcp/policy.py).
 

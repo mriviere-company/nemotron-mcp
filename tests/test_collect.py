@@ -121,3 +121,13 @@ def test_home_walk_skips_appdata_and_library(isolated_home):
         (isolated_home / rel).write_text("x = 1\n", encoding="utf-8")
     out = collect([str(isolated_home)], numbered=False, max_chars=1_000_000)
     assert "a.py" in out.text and "conf.txt" not in out.text and "a.plist" not in out.text
+
+
+def test_walk_inside_a_hidden_home_folder_keeps_subfolders(isolated_home):
+    for rel in (".config/app/sub/x.py", "AppData/Roaming/tool/sub/y.py", "Library/Mobile Documents/proj/sub/z.py"):
+        (isolated_home / rel).parent.mkdir(parents=True, exist_ok=True)
+        (isolated_home / rel).write_text("x = 1\n", encoding="utf-8")
+    for folder, name in ((".config/app", "x.py"), ("AppData/Roaming/tool", "y.py"),
+                         ("Library/Mobile Documents/proj", "z.py")):
+        out = collect([str(isolated_home / folder)], numbered=False, max_chars=1_000_000)
+        assert name in out.text, folder

@@ -48,7 +48,7 @@
     "blocked_paths": {
       "type": "string",
       "title": "Never send these paths (optional)",
-      "description": "Extra files or folders never sent to NVIDIA, separated by ; on Windows and : on macOS. Quotes from \"Copy as path\" are fine.",
+      "description": "Extra files or folders never sent to NVIDIA, separated by ; on Windows and : on macOS (\"Copy as path\" quotes are fine). WSL folders as \\\\wsl.localhost\\<distro>\\home\\<you>\\...",
       "default": "",
       "required": false
     }

@@ -101,3 +101,9 @@ def test_main_writes_notes_into_a_new_folder(tmp_path, monkeypatch):
     assert build.main(["--tag", "v" + nemotron_mcp.__version__, "--notes", str(notes),
                        "--out", str(tmp_path / "out")]) == 0
     assert notes.read_text(encoding="utf-8").strip() and calls == ["validate", "pack"]
+
+
+def test_release_checkout_drops_the_token():
+    # mcpb and its npm dependencies run in this job: the write token must not stay in .git/config.
+    text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert "persist-credentials: false" in text

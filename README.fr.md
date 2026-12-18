@@ -53,7 +53,7 @@ Sous Windows et macOS, le serveur s'installe aussi comme extension de Claude Des
 1. Téléchargez `nemotron-mcp-<version>.mcpb` depuis la [dernière release](https://github.com/mriviere-company/nemotron-mcp/releases/latest).
 2. Double-cliquez dessus, ou glissez-le dans Claude Desktop (ou Réglages › Extensions › Installer une extension).
 3. Collez votre clé NVIDIA quand elle est demandée ([build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b) : connectez-vous, « Get API Key »). Lisez d'abord [Confidentialité et conditions](#confidentialité-et-conditions).
-4. Facultatif : listez les dossiers qui ne doivent jamais partir, séparés par `;` sous Windows et `:` sous macOS. Les chemins copiés avec « Copier en tant que chemin d'accès » (guillemets compris) fonctionnent.
+4. Facultatif : listez les dossiers qui ne doivent jamais partir, séparés par `;` sous Windows et `:` sous macOS. Les chemins copiés avec « Copier en tant que chemin d'accès », guillemets compris et plusieurs à la fois, fonctionnent. Donnez les dossiers WSL sous la forme `\\wsl.localhost\<distro>\home\<vous>\…` : un chemin Linux comme `/home/vous/…` ne fait rien dans l'extension Windows.
 
 À savoir :
 - **Claude a besoin de chemins complets.** Dans une discussion, Claude ne connaît que les chemins que vous tapez, ou ceux qu'une autre extension comme Filesystem lui donne. Les fichiers joints à une discussion ne sont pas sur le disque pour le serveur.
@@ -96,7 +96,7 @@ Ce que le serveur vérifie pour vous :
 
 Un mot de passe écrit en clair dans un fichier ordinaire n'est **pas** reconnu.
 
-**WSL.** Sous Windows, un fichier atteint par `\\wsl.localhost\<distro>\…` ou `\\wsl$\…` suit les mêmes règles, par rapport à son dossier personnel WSL (`~/.ssh`, `~/.claude`, dossiers cachés…).
+**WSL.** Sous Windows, un fichier atteint par `\\wsl.localhost\<distro>\…` ou `\\wsl$\…` suit les mêmes règles, par rapport à son dossier personnel WSL (`~/.ssh`, `~/.claude`, dossiers cachés…). Dans l'autre sens, depuis WSL, `/mnt/c/Users/<nom>` suit les règles d'un dossier personnel Windows (`AppData`, dossiers de Claude Desktop…).
 
 Ajoutez vos propres dossiers avec `NEMOTRON_MCP_BLOCKED_PATHS`. Rien ne peut être débloqué par configuration. La liste complète est dans [src/nemotron_mcp/policy.py](src/nemotron_mcp/policy.py).
 
