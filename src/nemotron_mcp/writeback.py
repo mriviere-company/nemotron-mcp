@@ -206,7 +206,7 @@ def _restore_endings(text: str, raw: str) -> str:
     lines = text.split("\n")
     ends = [common] * (len(lines) - 1)
     if len(set(old_ends)) > 1:
-        for i, j, n in difflib.SequenceMatcher(None, old_lines, lines).get_matching_blocks():
+        for i, j, n in difflib.SequenceMatcher(None, old_lines, lines, autojunk=False).get_matching_blocks():
             for k in range(n):
                 if i + k < len(old_ends) and j + k < len(ends):
                     ends[j + k] = old_ends[i + k]

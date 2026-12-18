@@ -349,6 +349,20 @@ def test_whole_file_keeps_the_endings_of_the_file(tmp_path: Path, settings: Sett
     assert f.read_bytes() == f"a{end}B{end}c{end}".encode()
 
 
+def test_long_mixed_file_keeps_every_untouched_ending(tmp_path: Path):
+    import random
+
+    r = random.Random(35)
+    n = 260
+    lines = [r.choice(["", "x = 1", "}", "pass", f"line {i}"]) for i in range(n)]
+    ends = [r.choice(["\r\n", "\n"]) for _ in range(n)]
+    raw = "".join(l + e for l, e in zip(lines, ends, strict=True))
+    k = r.randrange(5, n - 5)
+    new = lines[:k] + ["CHANGED"] + lines[k + 1:]
+    out = writeback._restore_endings("\n".join(new) + "\n", raw).splitlines(keepends=True)
+    assert [i for i in range(n) if i != k and out[i][len(new[i]):] != ends[i]] == []
+
+
 def test_shrunk_proposal_keeps_crlf(tmp_path: Path, settings: Settings):
     f = tmp_path / "a.txt"
     f.write_bytes(b"a\r\nb\r\nc\r\nd\r\n")

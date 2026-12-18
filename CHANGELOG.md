@@ -5,19 +5,20 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
-- `nemotron-mcp setup`: shows the NVIDIA page where keys are created, asks for the key without displaying it, checks it with a one-token request, saves it readable only by the user, and offers to register the server with Claude Code. A key piped on standard input is checked and saved with no question. The "no API key" error and `nemotron-mcp check` point to it.
+- `nemotron-mcp setup`: shows the NVIDIA page where keys are created, asks for the key without displaying it, checks it with a one-token request, saves it readable only by the user, and offers to register the server with Claude Code. A key piped on standard input is checked and saved with no question. A kept key file that others could read is made private; the check makes one try instead of three and says so; a key that cannot be saved is reported without a traceback. The "no API key" error and `nemotron-mcp check` point to it.
 
 ### Security
 - More secret files are refused by name: `*.env`, `credentials.*`, `secrets.*`, data files such as `prod-secrets.yaml` or `client_secret_123.json`, `*.tfvars.json`, service account keys, `wp-config.php`, `id_*.txt` and `id_*.json` tokens, `.my.cnf`, `.vault-token`, `*.ppk`, `*.env.production` and other stages, `.claude.json` wherever it is, and the key file wherever `NEMOTRON_MCP_KEY_FILE` puts it. The README already promised some of them.
 - A file that contains a private key or a token in a known format is no longer sent, whatever its name or encoding (UTF-16 included).
 
 ### Changed
-- The `examples/CLAUDE.md` threshold counts the total size (about 1,500 lines) instead of the number of files, and warns against delegating files Claude will read anyway.
+- The `examples/CLAUDE.md` threshold counts the total size (about 1,500 lines) instead of the number of files, and warns against delegating files Claude will read anyway. It also says to pass a `limit` for a deliberate full read when the read hook is on.
 
 ### Fixed
 - `edit_path` and `output_path` keep the line endings of the file. A CRLF file was silently converted to LF.
 - A forbidden `output_path`, or an `edit_path` file that cannot be sent, is refused before the provider call instead of after.
 - `nemotron-mcp stats` no longer counts the files read or the code written by a failed or refused call as saved. The README figure goes from 3.4 to 3.2 million tokens.
+- Mixed-ending files of 200 lines or more could get one untouched line's ending changed near an edit.
 
 ## [0.1.0] - unreleased
 

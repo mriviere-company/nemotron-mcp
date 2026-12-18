@@ -44,7 +44,7 @@ def check_key(settings: Settings, key: str) -> tuple[str, str]:
     ("failed", why) for anything else. No file content is sent, and `why` never holds the key."""
     import openai
 
-    client = openai.OpenAI(base_url=settings.base_url, api_key=key, timeout=30)
+    client = openai.OpenAI(base_url=settings.base_url, api_key=key, timeout=30, max_retries=0)
     try:
         client.chat.completions.create(model=settings.model, max_tokens=1,
                                        messages=[{"role": "user", "content": "Reply OK."}])
@@ -117,12 +117,33 @@ def _shape_ok(term: Terminal, settings: Settings, key: str) -> bool:
     return True
 
 
-def _saved(term: Terminal, settings: Settings, key: str) -> None:
-    save_key(settings.key_file, key)
+def _masked(key: str) -> str:
+    return f"…{key[-4:]}" if len(key) >= 12 else "…"
+
+
+def _saved(term: Terminal, settings: Settings, key: str) -> bool:
+    try:
+        save_key(settings.key_file, key)
+    except OSError as e:
+        term.say(f"Could not save the key in {settings.key_file} ({e.strerror or type(e).__name__}). "
+                 "Nothing changed.")
+        return False
     term.say(f"Key saved in {settings.key_file} (readable only by you).")
     var = _env_var()
     if var:
         term.say(f"{var} is set in your environment: it wins over the key file. Remove it to use this key.")
+    return True
+
+
+def _tighten(term: Terminal, settings: Settings) -> None:
+    """A kept key file that others can read is made private."""
+    f = settings.key_file
+    try:
+        if f.is_file() and f.stat().st_mode & 0o077:
+            f.chmod(0o600)
+            term.say(f"{f} was readable by others: it is now readable only by you.")
+    except OSError:
+        term.say(f"{f} is readable by others: run `chmod 600 {f}`.")
 
 
 def _ask_key(term: Terminal, settings: Settings) -> str | None:
@@ -133,6 +154,7 @@ def _ask_key(term: Terminal, settings: Settings) -> str | None:
             return None
         if not _shape_ok(term, settings, key):
             continue
+        term.say("Checking the key…")
         status, detail = term.check(settings, key)
         if status == "ok":
             return key
@@ -184,8 +206,10 @@ def interactive(term: Terminal, settings: Settings) -> int:
         replace = True
         if existing:
             source = _env_var() or str(settings.key_file)
-            term.say(f"A key is already set (…{existing[-4:]}, from {source}).")
+            term.say(f"A key is already set ({_masked(existing)}, from {source}).")
             replace = _yes(term.ask("Replace it? [y/N] "), False)
+            if not replace and not _env_var():
+                _tighten(term, settings)
         if replace:
             if _default_endpoint(settings):
                 term.say(f"Get a key: {config.KEY_PAGE}\n"
@@ -199,7 +223,8 @@ def interactive(term: Terminal, settings: Settings) -> int:
             if key is None:
                 term.say("Nothing changed.")
                 return 1
-            _saved(term, settings, key)
+            if not _saved(term, settings, key):
+                return 1
     except (KeyboardInterrupt, EOFError):
         term.say("\nNothing changed.")
         return 1
@@ -207,7 +232,9 @@ def interactive(term: Terminal, settings: Settings) -> int:
         _register(term)
     except (KeyboardInterrupt, EOFError):
         term.say("\nRegistration skipped.")
-    term.say("Optional: add the delegation instructions and the read hook (README, Quick start).\n"
+    term.say("Optional, for Claude Code:\n"
+             f"  when to delegate: {config.REPO_URL}/blob/main/examples/CLAUDE.md\n"
+             f"  the read hook:    {config.REPO_URL}/blob/main/examples/claude-settings-hook.json\n"
              "Restart Claude Code to use the server.")
     return 0
 
@@ -222,17 +249,17 @@ def piped(term: Terminal, settings: Settings, line: str) -> int:
     if not _shape_ok(term, settings, key):
         term.say("Nothing changed.")
         return 1
+    term.say("Checking the key…")
     status, detail = term.check(settings, key)
     if status != "ok":
         term.say(f"Key {'refused' if status == 'refused' else 'not checked'} ({detail}). Nothing changed.")
         return 1
-    _saved(term, settings, key)
-    return 0
+    return 0 if _saved(term, settings, key) else 1
 
 
-def main() -> int:
+def main(term: Terminal | None = None) -> int:
     settings = config.load()
-    term = Terminal()
+    term = term or Terminal()
     if sys.stdin.isatty():
         return interactive(term, settings)
     return piped(term, settings, sys.stdin.readline())

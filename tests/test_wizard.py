@@ -62,6 +62,7 @@ def test_check_key_classifies_provider_answers(fake_openai):
     assert wizard.check_key(settings, KEY) == ("ok", "")
     call = fake_openai.calls[0]
     assert call["max_tokens"] == 1 and call["model"] == settings.model and call["api_key"] == KEY
+    assert call["max_retries"] == 0
 
     fake_openai.error = openai.AuthenticationError(
         f"Invalid key {KEY}", response=httpx.Response(401, request=request), body=None)
@@ -102,7 +103,10 @@ class FakeTerminal:
         self.prompts.append(prompt)
         if not self.answers:
             pytest.fail(f"unexpected question: {prompt}")
-        return self.answers.pop(0)
+        value = self.answers.pop(0)
+        if isinstance(value, BaseException):
+            raise value
+        return value
 
     def ask_secret(self, prompt):
         if not self.secrets:
@@ -301,3 +305,72 @@ def test_empty_piped_key_says_to_run_it_in_a_terminal():
     term = FakeTerminal()
     assert wizard.piped(term.terminal(), config.load(), "") == 1
     assert "in a terminal" in term.text
+
+
+# --- Minor findings of the final review ------------------------------------------------------------
+
+def test_save_failure_is_reported_without_traceback(monkeypatch):
+    def refuse(path, key):
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(wizard, "save_key", refuse)
+    term = FakeTerminal(answers=[""], secrets=[KEY])
+    code, settings = setup(term)
+    assert code == 1 and "Could not save the key" in term.text and "Nothing changed." in term.text
+    term = FakeTerminal()
+    assert wizard.piped(term.terminal(), settings, KEY) == 1 and "Could not save the key" in term.text
+
+
+def test_kept_key_file_readable_by_others_is_tightened():
+    settings = config.load()
+    wizard.save_key(settings.key_file, KEY)
+    settings.key_file.chmod(0o644)
+    term = FakeTerminal(answers=[""], claude=False)
+    code, _ = setup(term)
+    assert code == 0 and mode(settings.key_file) == 0o600 and "readable only by you" in term.text
+
+
+def test_short_existing_key_is_not_shown(monkeypatch):
+    monkeypatch.setenv("NEMOTRON_MCP_API_KEY", "zk3")
+    term = FakeTerminal(answers=[""], claude=False)
+    setup(term)
+    assert "zk3" not in term.text
+
+
+def test_the_check_is_announced():
+    term = FakeTerminal(answers=[""], secrets=[KEY], get=0)
+    setup(term)
+    assert "Checking the key" in term.text
+
+
+def test_optional_parts_are_links():
+    term = FakeTerminal(answers=[""], secrets=[KEY], get=0)
+    setup(term)
+    assert f"{config.REPO_URL}/blob/main/examples/CLAUDE.md" in term.text
+    assert f"{config.REPO_URL}/blob/main/examples/claude-settings-hook.json" in term.text
+
+
+def test_interrupt_at_replace_question_changes_nothing():
+    settings = config.load()
+    wizard.save_key(settings.key_file, KEY)
+    term = FakeTerminal(answers=[KeyboardInterrupt()])
+    code, _ = setup(term)
+    assert code == 1 and "Nothing changed." in term.text and saved_key(settings) == KEY
+
+
+def test_interrupt_at_register_question_keeps_the_key():
+    term = FakeTerminal(answers=["", EOFError()], secrets=[KEY])
+    code, settings = setup(term)
+    assert code == 0 and saved_key(settings) == KEY and "Registration skipped." in term.text
+
+
+@pytest.mark.parametrize("tty", [True, False])
+def test_main_asks_only_on_a_terminal(monkeypatch, tty):
+    import io
+
+    stdin = io.StringIO(KEY + "\n")
+    stdin.isatty = lambda: tty
+    monkeypatch.setattr("sys.stdin", stdin)
+    term = FakeTerminal(answers=["", ""] if tty else [], secrets=[KEY] if tty else [])
+    assert wizard.main(term.terminal()) == 0
+    assert bool(term.prompts) == tty and saved_key(config.load()) == KEY
