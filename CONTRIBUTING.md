@@ -5,7 +5,7 @@ Thanks for helping. Bug reports, real-session failures and small focused pull re
 ## Set up
 
 ```sh
-git clone https://github.com/OWNER/nemotron-mcp && cd nemotron-mcp
+git clone https://github.com/mriviere-company/nemotron-mcp && cd nemotron-mcp
 uv sync                     # Python 3.10+; Node.js 22+ for the JS/TS syntax tests
 uv run pytest
 uv run ruff check src tests

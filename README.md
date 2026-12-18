@@ -34,7 +34,7 @@ You need Python 3.10+ and [uv](https://docs.astral.sh/uv/). Node.js is optional:
 
 1. **Install.**
    ```sh
-   uv tool install git+https://github.com/OWNER/nemotron-mcp
+   uv tool install git+https://github.com/mriviere-company/nemotron-mcp
    ```
 2. **Add your key.** Read [Privacy and terms](#privacy-and-terms) first, then run:
    ```sh

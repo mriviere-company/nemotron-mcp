@@ -23,6 +23,11 @@ dependencies = [
     "openai>=1.40",
 ]
 
+[project.urls]
+Homepage = "https://github.com/mriviere-company/nemotron-mcp"
+Issues = "https://github.com/mriviere-company/nemotron-mcp/issues"
+Changelog = "https://github.com/mriviere-company/nemotron-mcp/blob/main/CHANGELOG.md"
+
 [project.scripts]
 nemotron-mcp = "nemotron_mcp.cli:main"
 
