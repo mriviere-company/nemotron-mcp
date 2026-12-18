@@ -1,9 +1,11 @@
-from pathlib import Path
+import os
+import sys
+from pathlib import Path, PureWindowsPath
 
 import pytest
 
 from nemotron_mcp import config
-from nemotron_mcp.policy import blocked, writable
+from nemotron_mcp.policy import blocked, writable, wsl_home
 
 
 @pytest.mark.parametrize("rel", [
@@ -87,3 +89,82 @@ def test_custom_key_file_is_blocked(isolated_home, tmp_path, monkeypatch):
     key_file = tmp_path / "keys" / "nemotron.env.txt"
     monkeypatch.setenv("NEMOTRON_MCP_KEY_FILE", str(key_file))
     assert blocked(key_file.resolve(), config.load().extra_blocked)
+
+
+# --- Claude Desktop, AppData and Library, WSL homes ----------------------------------------------
+
+@pytest.mark.parametrize("rel", [
+    "AppData/Roaming/Claude/claude_desktop_config.json",
+    "AppData/Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude/claude_desktop_config.json",
+    "Library/Application Support/Claude/claude_desktop_config.json",
+    ".config/Claude/claude_desktop_config.json",
+    "AppData/Roaming/GitHub CLI/hosts.yml", "AppData/Roaming/gcloud/credentials.db",
+    "AppData/Roaming/Mozilla/Firefox/Profiles/x/logins.json",
+    "AppData/Local/Google/Chrome/User Data/Default/Cookies",
+    "AppData/Local/Microsoft/Edge/User Data/Default/Login Data",
+    "Library/Application Support/Firefox/Profiles/x/logins.json",
+    "Library/Application Support/Microsoft Edge/Default/Cookies",
+])
+def test_desktop_and_app_data_secrets_blocked(isolated_home, rel):
+    assert blocked((isolated_home / rel).resolve())
+
+
+def test_appdata_env_claude_folder_blocked(isolated_home, tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    assert blocked((tmp_path / "roaming" / "Claude" / "config.json").resolve())
+
+
+@pytest.mark.parametrize("rel", [
+    "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/run.bat",
+    "Library/LaunchAgents/evil.plist",
+])
+def test_no_writes_in_appdata_or_library(isolated_home, rel):
+    assert not writable((isolated_home / rel).resolve(), [isolated_home.resolve()])
+    assert writable((isolated_home / rel).resolve(), [(isolated_home / rel).parent.resolve()])
+
+
+W = PureWindowsPath
+
+
+@pytest.mark.parametrize("p", [
+    r"\\wsl.localhost\Ubuntu\home\edr\.ssh\config", r"\\wsl$\Ubuntu\home\edr\.claude\projects\s.jsonl",
+    r"\\wsl.localhost\Ubuntu\home\edr\.claude.json", r"\\wsl.localhost\Ubuntu\home\edr\.config\nemotron-mcp\env",
+    r"\\WSL.LOCALHOST\ubuntu\home\edr\.config\gh\hosts.yml", "//wsl.localhost/Ubuntu/home/edr/.aws/config",
+    r"\\wsl.localhost\Ubuntu\root\.kube\config",
+])
+def test_wsl_home_spellings(p):
+    assert blocked(W(p))
+
+
+def test_wsl_project_file_sent_and_writable():
+    f = W(r"\\wsl.localhost\Ubuntu\home\edr\proj\main.py")
+    assert not blocked(f)
+    assert writable(f, [W(r"C:\Users\u")], wsl=True)
+    assert not writable(f, [W(r"C:\Users\u")], wsl=False)
+    assert not writable(W(r"\\wsl.localhost\Ubuntu\home\edr\.config\app.toml"), [], wsl=True)
+    assert wsl_home(W(r"C:\Users\u\x.py")) is None
+    assert wsl_home(f) == W(r"\\wsl.localhost\Ubuntu\home\edr")
+
+
+def test_wsl_roots_only_with_default_roots(isolated_home, monkeypatch):
+    assert config.load().wsl_write_roots
+    monkeypatch.setenv("NEMOTRON_MCP_WRITE_ROOTS", str(isolated_home))
+    assert not config.load().wsl_write_roots
+
+
+def test_blocked_paths_quoted_or_padded(isolated_home, tmp_path, monkeypatch):
+    a, b = tmp_path / "a", tmp_path / "b"
+    monkeypatch.setenv("NEMOTRON_MCP_BLOCKED_PATHS", f' "{a}" {os.pathsep} {b} {os.pathsep}')
+    extra = config.load().extra_blocked
+    assert blocked((a / "x.txt").resolve(), extra) and blocked((b / "y.txt").resolve(), extra)
+
+
+def test_unsubstituted_placeholder_ignored(isolated_home, monkeypatch):
+    monkeypatch.setenv("NEMOTRON_MCP_BLOCKED_PATHS", "${user_config.blocked_paths}")
+    assert all("user_config" not in str(p) for p in config.load().extra_blocked)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows paths are case-insensitive")
+def test_case_variants_blocked_on_windows(isolated_home):
+    p = Path(str(isolated_home / "AppData/Roaming/Claude/x.json").lower())
+    assert blocked(p.resolve())

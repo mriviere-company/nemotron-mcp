@@ -231,7 +231,7 @@ def _refused(target: Path) -> str:
 def output_target(output_path: str, settings: Settings) -> tuple[Path | None, str]:
     """The file output_path points to, or (None, refusal) when writing there is not allowed."""
     target = Path(output_path).expanduser().resolve()
-    if not writable(target, settings.write_roots, settings.extra_blocked):
+    if not writable(target, settings.write_roots, settings.extra_blocked, settings.wsl_write_roots):
         return None, _refused(target)
     return target, ""
 
@@ -284,7 +284,7 @@ def write_output(output_path: str, content: str, cut: bool, entry: dict, setting
 def edit_target(edit_path: str, settings: Settings) -> tuple[Path | None, str]:
     """The file edit_path points to, or (None, refusal): it must exist, and writing there be allowed."""
     target = Path(edit_path).expanduser().resolve()
-    if not writable(target, settings.write_roots, settings.extra_blocked):
+    if not writable(target, settings.write_roots, settings.extra_blocked, settings.wsl_write_roots):
         return None, _refused(target)
     if not target.is_file():
         return None, (f"REFUSED: edit_path must be an existing file ({target}); "

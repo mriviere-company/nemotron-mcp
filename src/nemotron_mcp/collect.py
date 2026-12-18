@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from nemotron_mcp.policy import blocked, find_secret
+from nemotron_mcp.policy import blocked, find_secret, hidden_home_folder
 
 # Applied to files found through a folder or a glob. An explicit file path always goes through,
 # unless it is blocked. Hidden folders (.git, .venv, .idea…) are skipped too.
@@ -70,6 +70,7 @@ def _walk(base: Path, extra: tuple[Path, ...]) -> Iterator[Path]:
         dirs[:] = sorted(
             d for d in dirs
             if d not in SKIP_DIRS and not d.startswith(".") and not blocked(Path(root, d).resolve(), extra)
+            and hidden_home_folder(Path(root, d).resolve()) is None
         )
         for name in sorted(files):
             yield Path(root, name)

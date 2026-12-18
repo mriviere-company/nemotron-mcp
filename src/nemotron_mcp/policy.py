@@ -10,17 +10,32 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Iterable
-from pathlib import Path
+from fnmatch import fnmatchcase
+from pathlib import Path, PurePath, PureWindowsPath
 
-from nemotron_mcp.config import config_dir
+from nemotron_mcp.config import _xdg, config_dir
 
-# Relative to the home directory: credentials, keys, cloud and browser profiles.
+# Relative to the home directory: credentials, keys, cloud and browser profiles, and Claude Desktop's
+# folders (claude_desktop_config.json holds the env of every MCP server, extension settings too).
 BLOCKED_HOME_DIRS = (
     ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", ".terraform.d",
     ".config/gcloud", ".config/gh", ".config/hub", ".config/op", ".config/nvidia",
-    ".local/share/keyrings", ".mozilla", ".config/google-chrome", ".config/chromium",
+    ".local/share/keyrings", ".mozilla", ".config/google-chrome", ".config/chromium", ".config/Claude",
     "Library/Keychains", "Library/Application Support/Google/Chrome", "Library/Cookies",
+    "Library/Application Support/Claude", "Library/Application Support/Firefox",
+    "Library/Application Support/Microsoft Edge",
+    "AppData/Roaming/Claude", "AppData/Roaming/GitHub CLI", "AppData/Roaming/gcloud",
+    "AppData/Roaming/Mozilla",
+    "AppData/Local/Google/Chrome/User Data", "AppData/Local/Microsoft/Edge/User Data",
+    "AppData/Local/Chromium/User Data",
 )
+# Claude Desktop from the Microsoft Store keeps its folder in a package folder named after it.
+BLOCKED_HOME_GLOBS = ("AppData/Local/Packages/Claude_*",)
+# Home folders treated like hidden ones (skipped by folder walks, never written): Windows and macOS keep
+# application settings, startup programs and login agents there.
+HIDDEN_HOME_NAMES = {"appdata", "library"}
+# A Windows-side server reaches WSL files as \\wsl.localhost\<distro>\... or \\wsl$\<distro>\...
+WSL_HOSTS = {"wsl.localhost", "wsl$"}
 BLOCKED_HOME_FILES = (".claude.json", ".claude/.credentials.json")
 # Claude Code's own records: session transcripts, prompt history, file snapshots, pasted text, shell
 # environment snapshots. They keep everything Claude has read, including the files blocked here.
@@ -85,16 +100,70 @@ def claude_dir() -> Path:
     return (Path(custom).expanduser() if custom else _home() / ".claude").resolve()
 
 
+def wsl_home(path: PurePath) -> PurePath | None:
+    r"""The WSL home (\\wsl.localhost\<distro>\home\<user>, or ...\root) of a Windows path into WSL.
+
+    Pure: never touches the filesystem (listing \\wsl.localhost would start WSL)."""
+    if not isinstance(path, PureWindowsPath) or not path.drive.startswith("\\\\"):
+        return None
+    if path.drive[2:].split("\\")[0].lower() not in WSL_HOSTS:
+        return None
+    parts = path.parts
+    if len(parts) >= 3 and parts[1].lower() == "home":
+        return type(path)(*parts[:3])
+    if len(parts) >= 2 and parts[1].lower() == "root":
+        return type(path)(*parts[:2])
+    return None
+
+
+def homes(path: PurePath) -> list[PurePath]:
+    """The home folders whose rules apply to this path: the user's, and its WSL home if it has one."""
+    wsl = wsl_home(path)
+    return [_home(), wsl] if wsl else [_home()]
+
+
+def hidden_home_folder(path: PurePath) -> PurePath | None:
+    """The hidden top-level home folder (.config, AppData, Library…) that is or holds this path."""
+    for home in homes(path):
+        if home in path.parents:
+            top = home / path.relative_to(home).parts[0]
+            if top.name.startswith(".") or top.name.lower() in HIDDEN_HOME_NAMES:
+                return top
+    return None
+
+
 def blocked_dirs(extra: Iterable[Path] = ()) -> list[Path]:
     home, claude = _home(), claude_dir()
+    desktop = [_xdg("XDG_CONFIG_HOME", ".config").resolve() / "Claude"]
+    if os.environ.get("APPDATA", "").strip():
+        desktop.append(Path(os.environ["APPDATA"]).expanduser().resolve() / "Claude")
     return (
         [home / d for d in BLOCKED_HOME_DIRS]
         + [claude / r for r in CLAUDE_RECORDS]
+        + desktop
         + [config_dir().resolve(), *extra]
     )
 
 
-def blocked(path: Path, extra: Iterable[Path] = ()) -> bool:
+def _wsl_blocked_dirs(home: PurePath) -> list[PurePath]:
+    """The same rules under a WSL home (CLAUDE_CONFIG_DIR and XDG variables concern the local home only)."""
+    return ([home / d for d in BLOCKED_HOME_DIRS] + [home / ".claude" / r for r in CLAUDE_RECORDS]
+            + [home / ".config" / "nemotron-mcp"])
+
+
+def _in_blocked_glob(path: PurePath, home: PurePath) -> bool:
+    if home not in path.parents:
+        return False
+    rel = [p.lower() for p in path.relative_to(home).parts]
+    for glob in BLOCKED_HOME_GLOBS:
+        pattern = [p.lower() for p in glob.split("/")]
+        head = rel[:len(pattern)]
+        if len(head) == len(pattern) and all(fnmatchcase(r, g) for r, g in zip(head, pattern, strict=True)):
+            return True
+    return False
+
+
+def blocked(path: PurePath, extra: Iterable[Path] = ()) -> bool:
     """True if this file (already resolved) must never be sent to an external API."""
     name = path.name.lower()
     if SECRET_NAME_RE.fullmatch(name) and not name.endswith(TEMPLATE_SUFFIXES):
@@ -104,10 +173,13 @@ def blocked(path: Path, extra: Iterable[Path] = ()) -> bool:
     # Terraform state holds secrets in clear text, dated backups included (terraform.tfstate.2026-10-28).
     if ".tfstate" in name:
         return True
-    home = _home()
-    if any(path == home / f for f in BLOCKED_HOME_FILES):
-        return True
-    return any(path == d or d in path.parents for d in blocked_dirs(extra))
+    dirs: list[PurePath] = list(blocked_dirs(extra))
+    for home in homes(path):
+        if any(path == home / f for f in BLOCKED_HOME_FILES) or _in_blocked_glob(path, home):
+            return True
+        if home != _home():
+            dirs += _wsl_blocked_dirs(home)
+    return any(path == d or d in path.parents for d in dirs)
 
 
 def find_secret(text: str) -> tuple[int, str] | None:
@@ -120,21 +192,24 @@ def find_secret(text: str) -> tuple[int, str] | None:
     return None
 
 
-def writable(path: Path, roots: Iterable[Path], extra: Iterable[Path] = ()) -> bool:
+def writable(path: PurePath, roots: Iterable[PurePath], extra: Iterable[Path] = (),
+             wsl: bool = False) -> bool:
     """True if the server may write this file (already resolved).
 
     It must sit inside a write root, never be blocked, never be inside a .git directory (hooks there run
-    code), and never be in a hidden file or folder at the top of the home directory (shell profiles, tool
-    settings) unless a write root explicitly points inside that folder.
+    code), and never be in a hidden folder at the top of a home directory (shell profiles, tool settings,
+    AppData startup programs, Library login agents) unless a write root explicitly points inside that
+    folder. With `wsl`, the path's WSL home counts as a write root.
     """
     if blocked(path, extra) or ".git" in path.parts:
         return False
+    roots = list(roots)
+    if wsl and (home := wsl_home(path)):
+        roots.append(home)
     inside = [r for r in roots if path == r or r in path.parents]
     if not inside:
         return False
-    home = _home()
-    if home in path.parents:
-        top = home / path.relative_to(home).parts[0]
-        if top.name.startswith("."):
-            return any(r == top or top in r.parents for r in inside)
+    top = hidden_home_folder(path)
+    if top is not None:
+        return any(r == top or top in r.parents for r in inside)
     return True

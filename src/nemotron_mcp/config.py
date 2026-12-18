@@ -31,7 +31,14 @@ def config_dir() -> Path:
 
 
 def _paths(value: str) -> tuple[Path, ...]:
-    return tuple(Path(p.strip()).expanduser().resolve() for p in value.split(os.pathsep) if p.strip())
+    """Paths separated by os.pathsep. Quotes ("Copy as path" on Windows) are dropped, and so is an
+    unsubstituted ${...} placeholder left by an extension host."""
+    out = []
+    for p in value.split(os.pathsep):
+        p = p.strip().strip("\"'").strip()
+        if p and not p.startswith("${"):
+            out.append(Path(p).expanduser().resolve())
+    return tuple(out)
 
 
 def _int(name: str, default: int) -> int:
@@ -61,6 +68,7 @@ class Settings:
     extra_blocked: tuple[Path, ...]
     write_roots: tuple[Path, ...]
     read_line_limit: int
+    wsl_write_roots: bool = False  # the default roots also include the WSL home of a \\wsl.localhost path
 
 
 def load() -> Settings:
@@ -88,6 +96,7 @@ def load() -> Settings:
         extra_blocked=extra,
         write_roots=_paths(roots) if roots.strip() else _default_write_roots(),
         read_line_limit=_int("NEMOTRON_MCP_READ_LINE_LIMIT", 400),
+        wsl_write_roots=not roots.strip(),
     )
 
 

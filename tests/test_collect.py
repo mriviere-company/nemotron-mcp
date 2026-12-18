@@ -113,3 +113,11 @@ def test_placeholders_and_code_about_secrets_are_sent(isolated_home, text):
     f = root / "src" / "doc.md"
     f.write_text(text + "\n", encoding="utf-8")
     assert text in collect([str(f)], numbered=False, max_chars=1_000_000).text
+
+
+def test_home_walk_skips_appdata_and_library(isolated_home):
+    for rel in ("AppData/Roaming/tool/conf.txt", "Library/LaunchAgents/a.plist", "proj/a.py"):
+        (isolated_home / rel).parent.mkdir(parents=True, exist_ok=True)
+        (isolated_home / rel).write_text("x = 1\n", encoding="utf-8")
+    out = collect([str(isolated_home)], numbered=False, max_chars=1_000_000)
+    assert "a.py" in out.text and "conf.txt" not in out.text and "a.plist" not in out.text
