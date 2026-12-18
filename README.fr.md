@@ -46,6 +46,23 @@ Il vous faut Python 3.10+ et [uv](https://docs.astral.sh/uv/). Node.js est opt
 
 **Sans `setup` :** écrivez `NVIDIA_API_KEY=nvapi-...` dans `~/.config/nemotron-mcp/env` (mode 600), ou définissez `NVIDIA_API_KEY` dans l'environnement du serveur. Dans un script, `nemotron-mcp setup` lit la clé sur l'entrée standard, la vérifie et l'enregistre sans poser de question.
 
+## Claude Desktop (sans terminal)
+
+Sous Windows et macOS, le serveur s'installe aussi comme extension de Claude Desktop.
+
+1. Téléchargez `nemotron-mcp-<version>.mcpb` depuis la [dernière release](https://github.com/mriviere-company/nemotron-mcp/releases/latest).
+2. Double-cliquez dessus, ou glissez-le dans Claude Desktop (ou Réglages › Extensions › Installer une extension).
+3. Collez votre clé NVIDIA quand elle est demandée ([build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b) : connectez-vous, « Get API Key »). Lisez d'abord [Confidentialité et conditions](#confidentialité-et-conditions).
+4. Facultatif : listez les dossiers qui ne doivent jamais partir, séparés par `;` sous Windows et `:` sous macOS. Les chemins copiés avec « Copier en tant que chemin d'accès » (guillemets compris) fonctionnent.
+
+À savoir :
+- **Claude a besoin de chemins complets.** Dans une discussion, Claude ne connaît que les chemins que vous tapez, ou ceux qu'une autre extension comme Filesystem lui donne. Les fichiers joints à une discussion ne sont pas sur le disque pour le serveur.
+- **Le premier lancement est lent :** Claude Desktop télécharge Python et les dépendances une fois.
+- **Claude Desktop demande avant chaque appel de l'outil.** Les écritures vont dans votre dossier personnel, le dossier temporaire et, sous Windows, les dossiers personnels de vos distributions WSL ; les [règles de sécurité](#sécurité) s'appliquent comme partout.
+- **Votre clé s'affiche en clair** dans le panneau de réglages de l'extension (un bug de Claude Desktop) ; elle est rangée dans le coffre d'identifiants du système.
+- **Mises à jour :** installez le nouveau fichier `.mcpb` ; une extension partagée ainsi ne se met pas à jour seule.
+- macOS est construit comme Windows mais n'a pas encore été essayé dans Claude Desktop.
+
 ## L'outil
 
 `delegate_to_nemotron(task, file_paths, reasoning_effort, output_path, edit_path)`
@@ -71,16 +88,19 @@ Ce que le serveur vérifie pour vous :
 - clés et certificats (`*.pem`, `*.key`, `*.p12`, `*.ppk`, `id_*`), état et variables Terraform ;
 - fichiers d'identifiants (`.netrc`, `.npmrc`, `.pypirc`, `.git-credentials`, `.my.cnf`, `.vault-token`, `credentials.*`, `secrets.*`, `wp-config.php`), fichiers de données dont le nom contient le mot `secret` ou `credentials` (`prod-secrets.yaml`, `client_secret_123.json`) et clés de comptes de service Google ;
 - profils et historiques shell (`.bashrc`, `.zshrc`, `.bash_history`…) ;
-- `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.kube`, `~/.docker`, `~/.config/gh`, `~/.config/gcloud`, profils navigateur, `~/.claude.json` et identifiants de Claude ;
+- `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.kube`, `~/.docker`, `~/.config/gh`, `~/.config/gcloud`, profils navigateur (aussi sous `AppData` et `~/Library`), `~/.claude.json` et identifiants de Claude ;
+- les dossiers de Claude Desktop (`%APPDATA%\Claude`, `~/Library/Application Support/Claude`, `~/.config/Claude`) : `claude_desktop_config.json` contient les clés des autres serveurs MCP ;
 - les traces de Claude Code (`~/.claude/projects`, `history.jsonl`, `file-history`, `paste-cache`, `shell-snapshots`…) : elles gardent tout ce que Claude a lu, y compris les fichiers ci-dessus ;
 - le propre fichier de clé de ce serveur, où que `NEMOTRON_MCP_KEY_FILE` le place ;
 - tout fichier qui contient une clé privée ou un jeton de format connu (AWS, GitHub, GitLab, Slack, Stripe, Google, NVIDIA, Anthropic, OpenAI, npm), quel que soit son nom. La réponse dit quel fichier et quelle ligne.
 
 Un mot de passe écrit en clair dans un fichier ordinaire n'est **pas** reconnu.
 
+**WSL.** Sous Windows, un fichier atteint par `\\wsl.localhost\<distro>\…` ou `\\wsl$\…` suit les mêmes règles, par rapport à son dossier personnel WSL (`~/.ssh`, `~/.claude`, dossiers cachés…).
+
 Ajoutez vos propres dossiers avec `NEMOTRON_MCP_BLOCKED_PATHS`. Rien ne peut être débloqué par configuration. La liste complète est dans [src/nemotron_mcp/policy.py](src/nemotron_mcp/policy.py).
 
-**Où il écrit.** Uniquement dans les racines d'écriture (votre dossier personnel et le dossier temporaire par défaut ; `NEMOTRON_MCP_WRITE_ROOTS` pour les restreindre). Jamais dans un fichier bloqué ni un dossier `.git`. Jamais dans un fichier ou dossier caché à la racine de votre dossier personnel (`~/.bashrc`, `~/.claude/…`), sauf si vous nommez ce dossier comme racine d'écriture.
+**Où il écrit.** Uniquement dans les racines d'écriture (votre dossier personnel et le dossier temporaire par défaut ; `NEMOTRON_MCP_WRITE_ROOTS` pour les restreindre). Jamais dans un fichier bloqué ni un dossier `.git`. Jamais dans un fichier ou dossier caché à la racine de votre dossier personnel (`~/.bashrc`, `~/.claude/…`), ni dans `AppData` ou `~/Library` (programmes au démarrage, agents de connexion), sauf si vous nommez ce dossier comme racine d'écriture. Sous Windows, avec les racines par défaut, le dossier personnel d'une distribution WSL est aussi une racine d'écriture. Les parcours de dossiers évitent les mêmes dossiers.
 
 **Les écritures échappent aux demandes d'autorisation de Claude Code.** Le serveur écrit les fichiers lui-même : les demandes d'autorisation de Claude Code pour ses outils Write et Edit ne s'appliquent pas. Claude Code demande avant chaque appel de l'outil MCP, sauf si vous l'autorisez. Si vous l'autorisez, définissez `NEMOTRON_MCP_WRITE_ROOTS` sur votre dossier de projets, et relisez les changements avec `git diff`.
 

@@ -17,6 +17,12 @@ The tests never call a real provider: `tests/test_server.py` replaces it with a 
 claude mcp add --scope user nemotron-dev -- uv run --directory "$PWD" nemotron-mcp
 ```
 
+### The Claude Desktop extension
+
+`uv run python scripts/build_mcpb.py` builds `dist/nemotron-mcp-<version>.mcpb` (needs Node.js for `npx`). Double-click the file to install it in Claude Desktop and try it there. CI attaches the same file to every run.
+
+A release: bump the version in `pyproject.toml`, `src/nemotron_mcp/__init__.py` and `mcpb/manifest.json`, rename the CHANGELOG's Unreleased section to the version, then push a `v<version>` tag. The release is created as a draft: install its own `.mcpb` in Claude Desktop before publishing it.
+
 ## Principles
 
 1. **Every character returned costs Claude tokens.** Receipts and errors stay short, say what happened and what to do next.

@@ -32,6 +32,7 @@ To try a working copy in Claude Code: `claude mcp add --scope user nemotron-dev 
 A call runs `config.load` → `collect.collect` → `_complete` (the only network call) → the handler above → `_log`. `edit_path` and `output_path` are validated before the provider call, so a refusal costs nothing.
 
 - **`wizard.py` is `nemotron-mcp setup`**: it asks for the key, checks it (`check_key`, the only network call outside `_complete`) and writes the key file 0600 (`save_key`).
+- **Home rules cover WSL homes and `AppData`/`Library`**: `wsl_home()` and `hidden_home_folder()` work on path parts only (no filesystem access), so they are tested on every OS with `PureWindowsPath`.
 - **`policy.py` is the security boundary.** `blocked()` decides what may be sent (used by `collect` and the read hook); `writable()` decides where writes go, and includes `blocked()`. Both expect resolved paths. `find_secret()` refuses a file for its content; `collect` applies it to every file.
 - **`config.py`, `policy.py` and `hook.py` must stay free of third-party imports**: the `read-hook` command runs on every Claude Code `Read`. For the same reason `cli.py` imports its subcommands lazily.
 - **The read hook fails open**: any error or doubt lets the `Read` through, including for files `blocked()` refuses, since Claude then has to read them itself.

@@ -5,9 +5,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- A Claude Desktop extension (`.mcpb`, Windows and macOS): Claude Desktop asks for the NVIDIA key at install, with the link to get one, and stores it as a secret. CI builds it on every push; a `v*` tag drafts a GitHub Release with the file attached.
+- Windows support: CI runs on Windows, Linux and macOS.
 - `nemotron-mcp setup`: shows the NVIDIA page where keys are created, asks for the key without displaying it, checks it with a one-token request, saves it readable only by the user, and offers to register the server with Claude Code. A key piped on standard input is checked and saved with no question. A kept key file that others could read is made private; the check makes one try instead of three and says so; a key that cannot be saved is reported without a traceback. The "no API key" error and `nemotron-mcp check` point to it.
 
 ### Security
+- Claude Desktop's configuration folders (`claude_desktop_config.json` holds the env of every MCP server), and the browser and tool secret folders under `AppData` and `~/Library`, are refused.
+- `AppData` and `~/Library` are treated like hidden home folders: folder walks skip them and writes there are refused (startup programs, login agents).
+- On Windows, files reached through `\\wsl.localhost` or `\\wsl$` get the home rules of their WSL home.
 - More secret files are refused by name: `*.env`, `credentials.*`, `secrets.*`, data files such as `prod-secrets.yaml` or `client_secret_123.json`, `*.tfvars.json`, service account keys, `wp-config.php`, `id_*.txt` and `id_*.json` tokens, `.my.cnf`, `.vault-token`, `*.ppk`, `*.env.production` and other stages, `.claude.json` wherever it is, and the key file wherever `NEMOTRON_MCP_KEY_FILE` puts it. The README already promised some of them.
 - A file that contains a private key or a token in a known format is no longer sent, whatever its name or encoding (UTF-16 included).
 
@@ -15,6 +20,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The `examples/CLAUDE.md` threshold counts the total size (about 1,500 lines) instead of the number of files, and warns against delegating files Claude will read anyway. It also says to pass a `limit` for a deliberate full read when the read hook is on.
 
 ### Fixed
+- `NEMOTRON_MCP_BLOCKED_PATHS` entries in quotes ("Copy as path" on Windows) were not blocked.
 - `edit_path` and `output_path` keep the line endings of the file. A CRLF file was silently converted to LF.
 - A forbidden `output_path`, or an `edit_path` file that cannot be sent, is refused before the provider call instead of after.
 - `nemotron-mcp stats` no longer counts the files read or the code written by a failed or refused call as saved. The README figure goes from 3.4 to 3.2 million tokens.
