@@ -1,0 +1,62 @@
+{
+  "$schema": "https://raw.githubusercontent.com/modelcontextprotocol/mcpb/main/schemas/mcpb-manifest-v0.4.schema.json",
+  "manifest_version": "0.4",
+  "name": "nemotron-mcp",
+  "display_name": "Nemotron MCP",
+  "version": "0.1.0",
+  "description": "Hand big reads and repetitive edits to NVIDIA Nemotron, so they stay out of Claude's context.",
+  "long_description": "Claude passes file paths and a task; the extension sends the files to NVIDIA Nemotron and returns only the answer, or writes the result to disk.\n\n**You need an NVIDIA API key.** Get one free at [build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b): sign in, then **Get API Key**.\n\n**Privacy:** the files Claude passes are sent to NVIDIA. Keys, secrets, `.env` files, SSH and cloud credentials, and Claude's own folders are refused; add your own folders under *Never send these paths*.\n\n**Paths:** Claude needs full paths to your files. Type them in the chat, or use the Filesystem extension.\n\n**First launch** downloads Python and the dependencies, which takes a while once.",
+  "author": {
+    "name": "Matthieu Rivière"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mriviere-company/nemotron-mcp"
+  },
+  "homepage": "https://github.com/mriviere-company/nemotron-mcp",
+  "support": "https://github.com/mriviere-company/nemotron-mcp/issues",
+  "license": "MIT",
+  "keywords": ["nemotron", "nvidia", "delegation", "context", "files"],
+  "privacy_policies": ["https://www.nvidia.com/en-us/about-nvidia/privacy-policy/"],
+  "server": {
+    "type": "uv",
+    "entry_point": "src/nemotron_mcp/__main__.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--directory", "${__dirname}", "--no-dev", "--frozen", "nemotron-mcp", "serve"],
+      "env": {
+        "NVIDIA_API_KEY": "${user_config.nvidia_api_key}",
+        "NEMOTRON_MCP_BLOCKED_PATHS": "${user_config.blocked_paths}",
+        "NEMOTRON_MCP_MAX_RETURN_CHARS": "30000"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "delegate_to_nemotron",
+      "description": "Send files and a task to Nemotron; get back a short answer, or a file written or edited on disk."
+    }
+  ],
+  "user_config": {
+    "nvidia_api_key": {
+      "type": "string",
+      "title": "NVIDIA API key",
+      "description": "Starts with nvapi-. Get one free at https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b (sign in, then Get API Key). The files Claude passes are sent to NVIDIA.",
+      "sensitive": true,
+      "required": true
+    },
+    "blocked_paths": {
+      "type": "string",
+      "title": "Never send these paths (optional)",
+      "description": "Extra files or folders never sent to NVIDIA, separated by ; on Windows and : on macOS. Quotes from \"Copy as path\" are fine.",
+      "default": "",
+      "required": false
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32"],
+    "runtimes": {
+      "python": ">=3.10"
+    }
+  }
+}

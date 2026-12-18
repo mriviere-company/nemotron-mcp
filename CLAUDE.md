@@ -12,6 +12,7 @@ uv run pytest
 uv run pytest tests/test_policy.py::test_writes_stay_inside_roots
 uv run ruff check src tests               # lint; CI runs both on Linux and macOS, Python 3.10–3.13
 uv run nemotron-mcp check                 # effective settings, and whether an API key is found
+uv run python scripts/build_mcpb.py       # Claude Desktop extension → dist/*.mcpb (needs Node for npx)
 ```
 
 JS/TS syntax tests need `node` (22+) and the citation tests need `git`; without them they are skipped, not failed.
@@ -45,7 +46,8 @@ A call runs `config.load` → `collect.collect` → `_complete` (the only networ
 - The log fields set through `entry` (`server.py`, `writeback.py`) and those read by `stats.py`.
 - The tool's docstring is what Claude sees as the tool description: update it when behaviour changes.
 - A new environment variable: `config.load`, the list cleared in `tests/conftest.py`, and the configuration table in both READMEs.
-- The version is in both `pyproject.toml` and `src/nemotron_mcp/__init__.py`.
+- The version is in `pyproject.toml`, `src/nemotron_mcp/__init__.py` and `mcpb/manifest.json`.
+- `mcpb/manifest.json` (the Claude Desktop extension) names env variables and the tool: `tests/test_manifest.py` checks them against `config.py` and `server.py`.
 
 ## Tests
 
