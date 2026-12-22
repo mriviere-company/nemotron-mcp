@@ -86,3 +86,15 @@ def test_stats_by_mode(isolated_home, capsys):
     stats.main()
     text = capsys.readouterr().out
     assert "1 (50%)" in text and "Failed edits: 1 edit_failed" in text and "Quoted lines: 1 answer(s), 2.0 k" in text
+
+
+def test_a_mode_with_only_failures_has_no_median(isolated_home, capsys):
+    log = config.load().log_file
+    log.parent.mkdir(parents=True)
+    row = {"ts": "2026-12-14T10:00:00", "task_chars": 0, "returned_chars": 0, "seconds": 3.0, "error": "no_key"}
+    log.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    stats.main(as_json=True)
+    assert json.loads(capsys.readouterr().out)["modes"]["answers"]["median_seconds"] is None
+    stats.main()
+    line = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("answers"))
+    assert "N/A" in line and " 0 s" not in line

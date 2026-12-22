@@ -29,9 +29,10 @@ def _tokens(rows: list[dict]) -> tuple[float, float, float, float]:
     return avoided, written, cost, avoided + written - cost
 
 
-def _median(rows: list[dict]) -> float:
+def _median(rows: list[dict]) -> float | None:
+    """None without any timed call: 0 would read as an instant answer."""
     secs = sorted(r["seconds"] for r in rows if "seconds" in r)
-    return secs[len(secs) // 2] if secs else 0
+    return secs[len(secs) // 2] if secs else None
 
 
 def _mode(row: dict) -> str:
@@ -82,7 +83,7 @@ def main(as_json: bool = False) -> int:
         "output_tokens": sum(r.get("completion_tokens", 0) for r in rows),
         "seconds": round(sum(r.get("seconds", 0) for r in rows)),
     }
-    median = _median(rows)
+    median = _median(rows) or 0
     modes = _by_mode(rows)
     quoting = [r for r in rows if "quoted_chars" in r]
     quoted = {"calls": len(quoting),
@@ -107,8 +108,10 @@ def main(as_json: bool = False) -> int:
     print("\n" + fmt.format("By mode", "Calls", "Failed", "Median", "Avoided¹", "Net"))
     for mode, m in modes.items():
         failed = sum(m["errors"].values())
+        secs = m["median_seconds"]
         print(fmt.format(mode, m["calls"], f"{failed} ({failed / m['calls']:.0%})",
-                         f"{m['median_seconds']:.0f} s", f"{m['avoided_k']:,.1f} k", f"{m['net_k']:,.1f} k"))
+                         "N/A" if secs is None else f"{secs:.0f} s",
+                         f"{m['avoided_k']:,.1f} k", f"{m['net_k']:,.1f} k"))
     for mode, m in modes.items():
         if m["errors"]:
             print(f"Failed {mode}: "
