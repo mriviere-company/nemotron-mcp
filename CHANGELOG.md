@@ -20,6 +20,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The `examples/CLAUDE.md` threshold counts the total size (about 1,500 lines) instead of the number of files, and warns against delegating files Claude will read anyway. It also says to pass a `limit` for a deliberate full read when the read hook is on.
 
 ### Fixed
+- The server did not start with `mcp` 2.x, which removed `mcp.server.fastmcp`: the dependency is limited to 1.x again.
 - `NEMOTRON_MCP_BLOCKED_PATHS` entries in quotes ("Copy as path" on Windows) or pasted several at once were not blocked, and a `\\wsl$` entry did not match the same folder reached through `\\wsl.localhost` (or the reverse).
 - `edit_path` and `output_path` keep the line endings of the file. A CRLF file was silently converted to LF.
 - A forbidden `output_path`, or an `edit_path` file that cannot be sent, is refused before the provider call instead of after.

@@ -149,7 +149,7 @@ A failed or refused call counts as a cost, never as a saving.
 - **It is slow.** 38 s per call at the median in the author's use, sometimes several minutes. It suits big reads, not quick lookups.
 - **The other model makes mistakes.** The citation check catches some of them, not all. Claude stays responsible for verifying, and for decisions: architecture, debugging, security, review.
 - **Estimates.** The "tokens kept out" figure counts characters and divides by 4.
-- **Tested on Linux.** macOS runs in CI; Windows is untested.
+- **Used daily on Linux only.** The tests also run on macOS and Windows in CI.
 
 ## Uninstall
 
