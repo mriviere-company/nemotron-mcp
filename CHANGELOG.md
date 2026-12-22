@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- The citation check reports a function placed in the wrong file, when its name is right next to the citation, absent from the file cited and defined in another file sent.
+
+### Fixed
+- Locations given as absolute paths (`/project/app.py:12`) are now checked, and quoted by `quote`: they were ignored.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added

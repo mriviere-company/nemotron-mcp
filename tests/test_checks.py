@@ -1,6 +1,7 @@
 import json
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -84,3 +85,49 @@ def test_quotes_stay_within_the_budget(sent):
 def test_long_lines_are_shortened(tmp_path):
     out = quotes("`min.js:1`", {tmp_path / "min.js": ["x" * 9000]}, 1000)
     assert "x" * 300 + "…" in out and len(out) < 400
+
+
+@pytest.fixture
+def two(tmp_path):
+    (tmp_path / "config.py").write_text("def config_dir():\n    return 1\n\n\ndef load():\n    return 2\n", encoding="utf-8")
+    (tmp_path / "wizard.py").write_text("import x\n\n\ndef save_key(key):\n    x.write(key)\n", encoding="utf-8")
+    return collect([str(tmp_path)], numbered=True, max_chars=10_000).lines
+
+
+@pytest.mark.parametrize("text", [
+    "1. **config.py:1** `save_key()` - writes the key",  # seen in a real answer
+    "- `wizard.save_key(key)` at config.py:1-2: writes the key",
+    "| `save_key` | config.py:1 | writes the key |",
+    "config.py:1  save_key (writes the key)",
+])
+def test_a_function_in_the_wrong_file_is_flagged(two, text):
+    flags = check(text, two)
+    assert len(flags) == 1 and "`save_key` is not in this file; defined at " in flags[0], flags
+    assert flags[0].endswith("wizard.py:4")
+
+
+@pytest.mark.parametrize("text", [
+    "`save_key()` (`wizard.py:4`)",
+    "`load()` at config.py:5, then `save_key()` stores it",  # not next to the citation
+    "config.py:5. `save_key()` comes later",
+    "`load()` is called before `save_key()`; see config.py:5",
+    "`unknown_name` at config.py:5",  # defined nowhere: no proof
+    "| `load` | config.py:5 | `save_key` runs next |",  # the name before the citation wins
+])
+def test_a_doubtful_name_is_not_flagged(two, text):
+    assert check(text, two) == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX absolute paths")
+def test_absolute_paths_are_checked_and_quoted(two, tmp_path):
+    config = tmp_path.resolve() / "config.py"
+    assert check(f"`{config}:1-2`", two) == []
+    assert "lines outside the file" in check(f"`{config}:900`", two)[0]
+    assert "invented path" in check(f"`{config.parent}/nope.py:3`", two)[0]
+    assert f"--- {config}:1-2 ---\n1\tdef config_dir():" in quotes(f"`{config}:1-2`", two, 1000)
+    assert check("GET /api/data.json, then https://example.com/a/b.html", two) == []
+    link = tmp_path.parent / "link-to-project"
+    link.symlink_to(tmp_path)
+    assert check(f"`{link}/config.py:1-2`", two) == []
+    (tmp_path / "late.py").write_text("x = 1\n", encoding="utf-8")
+    assert "was not sent" in check(f"`{config.parent}/late.py:1`", two)[0]

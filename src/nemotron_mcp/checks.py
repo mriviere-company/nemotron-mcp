@@ -17,7 +17,7 @@ CITE_EXT = (
     "toml|twig|xml|c|h|cpp|hpp|cs|swift|dart|ex|exs|lua"
 )
 CITE_RE = re.compile(
-    rf"(?<![\w/.@-])((?:[\w.@-]+/)*[\w.@-]+\.(?:{CITE_EXT}))(?::(\d+)(?:\s*[-–]\s*(\d+))?)?(?![\w/])"
+    rf"(?<![\w/.@-])(/?(?:[\w.@-]+/)*[\w.@-]+\.(?:{CITE_EXT}))(?::(\d+)(?:\s*[-–]\s*(\d+))?)?(?![\w/])"
 )
 SCRIPT_RE = re.compile(r"\b(npm|pnpm|yarn|bun)\s+(?:run\s+)?([A-Za-z][\w:.-]*)")
 BUILTINS = {
@@ -29,6 +29,11 @@ BUILTINS = {
 }
 NOT_SENT_RE = re.compile(r"not provided|does not exist|doesn't exist|missing file", re.I)
 CREATE_RE = re.compile(r"creat|new file|to be written|to write|add(?:ing)? a|propos", re.I)
+# A name right next to a citation: `save_key()`, `config.load`, or a bare save_key.
+_NAME = (r"(?:`(?:\w+(?:\.|::|->))*(\w{3,})(?:\([^`\n]*\))?`|"
+         r"(?<![\w.`])(?:\w+\.)*([A-Za-z]\w*_\w+)(?:\(\))?(?![\w`]))")
+NAME_BEFORE_RE = re.compile(_NAME + r"[\s*|:(—–-]*(?:(?:defined )?(?:at|in)\s+)?[\s*`]*$")
+NAME_AFTER_RE = re.compile(r"[\s*`|:—–-]*?(?<![\w.])" + _NAME)
 MAX_FLAGS = 12
 MAX_QUOTED_LINE = 300  # a minified line would use up the whole budget
 AROUND = 2  # lines added on each side of a citation of a single line
@@ -60,6 +65,8 @@ def _match(cited: str, paths: list[str]) -> list[str]:
 
 
 def _resolve(cited: str, sent: dict[Path, list[str]]) -> list[Path]:
+    if cited.startswith("/") and (real := Path(cited).resolve()) in sent:
+        return [real]  # cited through a symbolic link: the files sent are known by their real path
     by_str = {p.as_posix(): p for p in sent}
     return [by_str[p] for p in _match(cited, list(by_str))]
 
@@ -83,6 +90,27 @@ def _git_files(sent: dict[Path, list[str]]) -> list[str]:
     return files
 
 
+def _misplaced(content: str, m: re.Match, cited: Path, sent: dict[Path, list[str]]) -> str:
+    """A name written right next to a citation, absent from the cited file but defined in another file
+    sent: "`name` is not in this file; defined at path:line". Any doubt gives "" (seen in a real answer:
+    the right function, with the wrong file)."""
+    start = content.rfind("\n", 0, m.start()) + 1
+    near = NAME_BEFORE_RE.search(content[max(start, m.start() - 150):m.start()]) or NAME_AFTER_RE.match(
+        _line_at(content, m.start())[m.end() - start:])
+    if not near:
+        return ""
+    name = near[1] or near[2]
+    if any(name in line for line in sent[cited]):
+        return ""
+    definition = re.compile(rf"\b(?:def|class|function|fn|func|const|let|interface|type|struct|enum)\s+"
+                            rf"{re.escape(name)}\b")
+    for path, lines in sent.items():
+        for n, line in enumerate(lines, 1):
+            if definition.search(line):
+                return f"`{name}` is not in this file; defined at {path.as_posix()}:{n}"
+    return ""
+
+
 def check(content: str, sent: dict[Path, list[str]]) -> list[str]:
     """The points of the answer that no sent file supports. Empty when everything checks out."""
     if not sent:
@@ -94,15 +122,21 @@ def check(content: str, sent: dict[Path, list[str]]) -> list[str]:
         cited, a, b = m.groups()
         # A bare name without a line ("Vue.js", "Banner.vue") is too noisy to judge. A relative path
         # ("../config/index.ts") is an import in returned code, not a citation.
-        if (a is None and "/" not in cited) or cited.startswith(("./", "../")) or (cited, a, b) in seen:
+        # An absolute path without a line may be a web route ("/api/data.json").
+        if a is None and ("/" not in cited or cited.startswith("/")):
+            continue
+        if cited.startswith(("./", "../")) or (cited, a, b) in seen:
             continue
         seen.add((cited, a, b))
         label = f"`{cited}{':' + a if a else ''}{'-' + b if b else ''}`"
         hits = _resolve(cited, sent)
         if not hits:
-            if tracked is None:
-                tracked = _git_files(sent)
-            real = _match(cited, tracked)
+            if cited.startswith("/") and Path(cited).is_file():
+                real = [cited]
+            else:
+                if tracked is None:
+                    tracked = _git_files(sent)
+                real = _match(cited, tracked)
             line = _line_at(content, m.start())
             if NOT_SENT_RE.search(line):
                 continue  # the model said so itself: the rule was followed
@@ -122,6 +156,8 @@ def check(content: str, sent: dict[Path, list[str]]) -> list[str]:
             longest = max(len(sent[h]) for h in hits)
             if lo > hi or hi > longest:
                 flags.append(f"{label}: lines outside the file ({longest} lines)")
+            elif len(hits) == 1 and (why := _misplaced(content, m, hits[0], sent)):
+                flags.append(f"{label}: {why}")
     scripts: set[str] = set()
     for path, lines in sent.items():
         if path.name == "package.json":
