@@ -6,6 +6,7 @@ import json
 import time
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Literal
 
 from mcp.server.fastmcp import FastMCP
@@ -77,22 +78,60 @@ def _log(entry: dict, settings: config.Settings) -> None:
         pass
 
 
-def _complete(settings: config.Settings, key: str, system: str, prompt: str, effort: str):
-    """One chat completion. reasoning_effort is NVIDIA's extension: a provider that rejects it is
-    asked again without it."""
-    from openai import BadRequestError, OpenAI
+class IncompleteAnswer(Exception):
+    """The stream stopped before the model said it was done: the text received is not used."""
 
-    client = OpenAI(base_url=settings.base_url, api_key=key, timeout=settings.timeout)
-    kwargs = {
-        "model": settings.model,
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-    }
-    try:
-        return client.chat.completions.create(**kwargs, extra_body={"reasoning_effort": effort})
-    except BadRequestError as e:
-        if "reasoning" not in str(e).lower():
-            raise
-        return client.chat.completions.create(**kwargs)
+
+def _complete(settings: config.Settings, key: str, system: str, prompt: str, effort: str):
+    """One chat completion, streamed: while the model thinks, a connection that carries nothing for
+    minutes gets cut on the way (seen at 340 s, three times in a row with the client's retries).
+    reasoning_effort is NVIDIA's extension and stream_options is not known everywhere: a provider that
+    rejects one, or answers 400 without saying why, is asked again without it."""
+    from openai import BadRequestError, OpenAI, Timeout
+
+    deadline = time.monotonic() + settings.timeout
+    client = OpenAI(base_url=settings.base_url, api_key=key, max_retries=1,
+                    timeout=Timeout(settings.timeout, connect=min(30.0, settings.timeout)))
+    optional = {"extra_body": {"reasoning_effort": effort}, "stream_options": {"include_usage": True}}
+    while True:
+        try:
+            stream = client.chat.completions.create(
+                model=settings.model, stream=True, **optional,
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}])
+            break
+        except BadRequestError as e:
+            why = str(e).lower()
+            rejected = [k for k, word in (("extra_body", "reasoning"), ("stream_options", "stream_options"))
+                        if k in optional and (word in why or not e.body)]
+            if not rejected:
+                raise
+            for k in rejected:
+                del optional[k]
+
+    parts, finish, usage, answered = [], None, None, False
+    with stream:
+        for chunk in stream:
+            usage = chunk.usage or usage
+            if chunk.choices:
+                answered = True
+                choice = chunk.choices[0]
+                parts.append((choice.delta and choice.delta.content) or "")
+                finish = choice.finish_reason or finish
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"no complete answer in {settings.timeout:.0f} s (NEMOTRON_MCP_TIMEOUT)")
+    if answered and not finish:
+        raise IncompleteAnswer("the connection closed before the end of the answer; nothing was kept")
+    message = SimpleNamespace(content="".join(parts))
+    choices = [SimpleNamespace(message=message, finish_reason=finish)] if answered else []
+    return SimpleNamespace(choices=choices, usage=usage)
+
+
+def _api_error(e: Exception) -> str:
+    text = f"{type(e).__name__}: {str(e)[:500]}"
+    if getattr(e, "status_code", None) == 400 and not getattr(e, "body", None):
+        text += (" (no explanation given: often a problem on the provider's side. Do this task yourself, "
+                 "try again later)")
+    return text
 
 
 def run(task: str, file_paths: list[str] | None, effort: str, output_path: str | None,
@@ -140,7 +179,7 @@ def run(task: str, file_paths: list[str] | None, effort: str, output_path: str |
         res = _complete(settings, key, system, prompt, effort)
     except Exception as e:  # noqa: BLE001 - any provider error goes back to Claude as text
         entry["error"] = type(e).__name__
-        return f"API ERROR ({settings.base_url}): {type(e).__name__}: {str(e)[:500]}{trailer}"
+        return f"API ERROR ({settings.base_url}): {_api_error(e)}{trailer}"
 
     if res.usage:
         entry["prompt_tokens"] = res.usage.prompt_tokens
