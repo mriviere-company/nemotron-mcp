@@ -1,14 +1,15 @@
 # nemotron-mcp
 
+![Claude sends a task to nemotron-mcp, which sends the files to Nemotron 3 Ultra and returns only a short answer](docs/assets/banner.svg)
+
+[![CI](https://github.com/mriviere-company/nemotron-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mriviere-company/nemotron-mcp/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/mriviere-company/nemotron-mcp)](https://github.com/mriviere-company/nemotron-mcp/releases/latest)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
+[![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+[Quick start](#quick-start) · [Claude Desktop](#claude-desktop-no-terminal) · [The tool](#the-tool) · [Safety](#safety) · [Privacy](#privacy-and-terms) · [Configuration](#configuration) · [Français](README.fr.md)
+
 An [MCP](https://modelcontextprotocol.io) server that lets Claude Code hand big reads and repetitive edits to another model, so they stay out of Claude's context. By default it uses NVIDIA **Nemotron 3 Ultra** (550B parameters, 55B active, 1M-token context) through NVIDIA's API. Any OpenAI-compatible endpoint works too.
-
-[Version française](README.fr.md)
-
-```
-Claude Code ──"summarize src/, give me path:line"──▶ nemotron-mcp ──files──▶ Nemotron 3 Ultra
-     ▲                                                     │
-     └──────────── a few hundred tokens of answer ◀────────┘
-```
 
 Claude re-reads its whole context on every request. A 100,000-token folder that Claude reads once keeps costing on every turn after that. With this server, Claude asks a question about the folder. The server reads the files on your machine, sends them to the other model, and hands Claude only the answer. For code, the server writes the result to disk itself, and Claude gets a one-line receipt.
 
@@ -147,6 +148,7 @@ A failed or refused call counts as a cost, never as a saving.
 ## Limitations
 
 - **It is slow.** 38 s per call at the median in the author's use, sometimes several minutes. It suits big reads, not quick lookups.
+- **The trial endpoint can go down.** From December 19 to 21, 2026, it refused every call the author made. The server then says so, and Claude does the work itself.
 - **The other model makes mistakes.** The citation check catches some of them, not all. Claude stays responsible for verifying, and for decisions: architecture, debugging, security, review.
 - **Estimates.** The "tokens kept out" figure counts characters and divides by 4.
 - **Used daily on Linux only.** The tests also run on macOS and Windows in CI.
