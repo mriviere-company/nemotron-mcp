@@ -4,8 +4,10 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
+
 import nemotron_mcp
-from nemotron_mcp import config, server
+from nemotron_mcp import config, policy, server
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugin"
@@ -34,7 +36,9 @@ def test_manifest():
     assert m["version"] == nemotron_mcp.__version__
     assert m["userConfig"]["nvidia_api_key"]["sensitive"] is True
     env = m["mcpServers"]["nemotron"]["env"]
-    assert set(env) == {"NVIDIA_API_KEY", "NEMOTRON_MCP_BLOCKED_PATHS"}
+    assert env == {config.PLUGIN_KEY_VAR: "${user_config.nvidia_api_key}",
+                   config.PLUGIN_BLOCKED_VAR: "${user_config.blocked_paths}"}
+    assert "network" not in m  # only declarative, and the directory reports it as unknown
     market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
     assert market["plugins"][0]["name"] == m["name"]
 
@@ -45,9 +49,27 @@ def test_directory_rules_on_the_project_file():
     assert "--frozen" in manifest()["mcpServers"]["nemotron"]["args"] and (PLUGIN / "uv.lock").stat().st_size < 256 * 1024
 
 
-def test_unfilled_key_placeholder_is_not_a_key(monkeypatch):
-    monkeypatch.setenv("NVIDIA_API_KEY", "${user_config.nvidia_api_key}")
+@pytest.mark.parametrize("var", ["NVIDIA_API_KEY", config.PLUGIN_KEY_VAR])
+def test_unfilled_key_placeholder_is_not_a_key(monkeypatch, var):
+    monkeypatch.setenv(var, "${user_config.nvidia_api_key}")
     assert config.api_key(config.load()) == ""
+
+
+def test_plugin_key_beats_a_generic_one(monkeypatch):
+    monkeypatch.setenv("NVIDIA_API_KEY", "from-shell")
+    monkeypatch.setenv(config.PLUGIN_KEY_VAR, "from-plugin")
+    assert config.api_key(config.load()) == "from-plugin"
+    monkeypatch.setenv("NEMOTRON_MCP_API_KEY", "explicit")
+    assert config.api_key(config.load()) == "explicit"
+
+
+def test_plugin_blocked_paths_add_to_the_others(monkeypatch, tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    monkeypatch.setenv("NEMOTRON_MCP_BLOCKED_PATHS", str(a))
+    monkeypatch.setenv(config.PLUGIN_BLOCKED_VAR, str(b))
+    extra = config.load().extra_blocked
+    assert a.resolve() in extra and b.resolve() in extra
+    assert policy.blocked((b / "x.txt").resolve(), extra)
 
 
 def test_tool_annotations():

@@ -50,16 +50,9 @@
         "${CLAUDE_PLUGIN_ROOT}/server.py"
       ],
       "env": {
-        "NVIDIA_API_KEY": "${user_config.nvidia_api_key}",
-        "NEMOTRON_MCP_BLOCKED_PATHS": "${user_config.blocked_paths}"
+        "CLAUDE_PLUGIN_OPTION_NVIDIA_API_KEY": "${user_config.nvidia_api_key}",
+        "CLAUDE_PLUGIN_OPTION_BLOCKED_PATHS": "${user_config.blocked_paths}"
       }
     }
-  },
-  "network": {
-    "hosts": [
-      "integrate.api.nvidia.com",
-      "pypi.org",
-      "files.pythonhosted.org"
-    ]
   }
 }

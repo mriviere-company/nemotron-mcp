@@ -15,6 +15,9 @@ from pathlib import Path
 DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
 DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1"
 KEY_VARS = ("NEMOTRON_MCP_API_KEY", "NVIDIA_API_KEY")
+# How the Claude Code plugin hands over its options: the plugin directory accepts no other names.
+PLUGIN_KEY_VAR = "CLAUDE_PLUGIN_OPTION_NVIDIA_API_KEY"
+PLUGIN_BLOCKED_VAR = "CLAUDE_PLUGIN_OPTION_BLOCKED_PATHS"
 # Where NVIDIA API keys are created (sign in, then "Get API Key").
 KEY_PAGE = "https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b"
 REPO_URL = "https://github.com/mriviere-company/nemotron-mcp"
@@ -78,7 +81,7 @@ def load() -> Settings:
     log = env.get("NEMOTRON_MCP_LOG", str(state / "calls.jsonl")).strip()
     roots = env.get("NEMOTRON_MCP_WRITE_ROOTS", "")
     key_file = Path(env.get("NEMOTRON_MCP_KEY_FILE", "").strip() or config_dir() / "env").expanduser()
-    extra = _paths(env.get("NEMOTRON_MCP_BLOCKED_PATHS", ""))
+    extra = _paths(env.get("NEMOTRON_MCP_BLOCKED_PATHS", "")) + _paths(env.get(PLUGIN_BLOCKED_VAR, ""))
     if config_dir().resolve() not in key_file.resolve().parents:  # a key file elsewhere is never sent either
         extra += (key_file.resolve(),)
     try:
@@ -103,7 +106,7 @@ def load() -> Settings:
 
 def api_key(settings: Settings) -> str:
     """The key from the environment, or else from the key file (read on each call, never logged)."""
-    for var in KEY_VARS:
+    for var in (KEY_VARS[0], PLUGIN_KEY_VAR, *KEY_VARS[1:]):  # plugin beats a generic key
         key = os.environ.get(var, "").strip()
         if key and not key.startswith("${"):  # a placeholder the host left unfilled
             return key

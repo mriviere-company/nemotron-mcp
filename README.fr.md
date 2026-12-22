@@ -139,12 +139,12 @@ Tous les réglages sont des variables d'environnement. Passez-les avec `claude m
 
 | Variable | Défaut | |
 |---|---|---|
-| `NVIDIA_API_KEY` ou `NEMOTRON_MCP_API_KEY` | aucune | La clé API. Si non définie, lue depuis le fichier de clé. |
+| `NVIDIA_API_KEY` ou `NEMOTRON_MCP_API_KEY` | aucune | La clé API. Si non définie, lue depuis le fichier de clé. Le plugin transmet la sienne par `CLAUDE_PLUGIN_OPTION_NVIDIA_API_KEY`. |
 | `NEMOTRON_MCP_KEY_FILE` | `~/.config/nemotron-mcp/env` | Un fichier avec `NVIDIA_API_KEY=…`. Relu à chaque appel. |
 | `NEMOTRON_MCP_BASE_URL` | `https://integrate.api.nvidia.com/v1` | Toute API compatible OpenAI. |
 | `NEMOTRON_MCP_MODEL` | `nvidia/nemotron-3-ultra-550b-a55b` | Le nom du modèle chez ce fournisseur. |
 | `NEMOTRON_MCP_WRITE_ROOTS` | dossier personnel et dossier temporaire | Où les écritures sont autorisées (séparés par `:`). |
-| `NEMOTRON_MCP_BLOCKED_PATHS` | aucun | Dossiers ou fichiers supplémentaires, jamais envoyés (séparés par `:`). |
+| `NEMOTRON_MCP_BLOCKED_PATHS` | aucun | Dossiers ou fichiers supplémentaires, jamais envoyés (séparés par `:`). Le plugin ajoute les siens par `CLAUDE_PLUGIN_OPTION_BLOCKED_PATHS`. |
 | `NEMOTRON_MCP_MAX_INPUT_CHARS` | `2500000` | Caractères de fichiers envoyés par appel (≈ 700 k tokens). Baissez-le pour des modèles plus petits. |
 | `NEMOTRON_MCP_MAX_RETURN_CHARS` | `12000` | Les réponses plus longues vont dans un fichier de `~/.cache/nemotron-mcp`. |
 | `NEMOTRON_MCP_TIMEOUT` | `900` | Secondes avant qu'un appel n'abandonne. |
