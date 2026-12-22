@@ -20,7 +20,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from nemotron_mcp import edits
+from nemotron_mcp import cancel, edits
 from nemotron_mcp.config import Settings
 from nemotron_mcp.policy import writable
 
@@ -37,6 +37,7 @@ SIDE_SUFFIX = ".nemotron"
 def save_overflow(text: str, settings: Settings) -> Path:
     from datetime import datetime
 
+    cancel.check()
     settings.overflow_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     # A random part in the name: two calls may end at the same instant.
     fd, name = tempfile.mkstemp(prefix=f"answer-{datetime.now():%Y%m%d-%H%M%S}-", suffix=".md",
@@ -217,6 +218,7 @@ def _restore_endings(text: str, raw: str) -> str:
 
 
 def _replace_atomically(target: Path, text: str) -> None:
+    cancel.check()  # the last moment to give up: from here the write goes to its end
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f".{target.name}.nemotron-tmp")
     tmp.write_text(text, encoding="utf-8", newline="")
@@ -267,6 +269,7 @@ def write_output(output_path: str, content: str, cut: bool, entry: dict, setting
         old_lines = old.count("\n")
         if old_lines and new_lines < SHRINK_GUARD * old_lines:
             side = target.with_name(target.name + SIDE_SUFFIX)
+            cancel.check()
             side.write_text(_restore_endings(text, raw), encoding="utf-8", newline="")
             entry["error"] = "shrink_guard"
             entry["written_chars"] = len(text)
@@ -302,6 +305,7 @@ def write_edits(target: Path, content: str, cut: bool, entry: dict) -> str:
     if cut or not content.strip():
         entry["error"] = "cut" if cut else "empty"
         if content.strip():
+            cancel.check()
             side.write_text(content, encoding="utf-8")
         why = "cut by the model output limit" if cut else "empty"
         return f"NOT APPLIED: answer {why}{f'; draft in {side}' if content.strip() else ''}."
@@ -309,6 +313,7 @@ def write_edits(target: Path, content: str, cut: bool, entry: dict) -> str:
     try:
         text, count, notes = edits.apply_edits(original, content)
     except edits.EditError as e:
+        cancel.check()
         side.write_text(content, encoding="utf-8")
         entry["error"] = "edit_failed"
         return f"NOT APPLIED: {e}. Nothing written; answer in {side}."

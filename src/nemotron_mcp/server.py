@@ -7,17 +7,18 @@ import json
 import os
 import threading
 import time
-from contextlib import AbstractContextManager, nullcontext
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal
 
-from anyio import to_thread
+from anyio import lowlevel, to_thread
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from nemotron_mcp import checks, config, writeback
+from nemotron_mcp import cancel, checks, config, writeback
 from nemotron_mcp.collect import collect
 
 SYSTEM_ANSWER = (
@@ -76,14 +77,23 @@ _guard = threading.Lock()  # for the log and for _turns
 _turns: dict[str, threading.Lock] = {}
 
 
-def _turn(path: str | None) -> AbstractContextManager:
+@contextmanager
+def _turn(path: str | None) -> Iterator[None]:
     """Calls run in parallel, but those that write the same file take turns, from reading it to writing
-    it: a later one must start from what the one before wrote."""
+    it: a later one must start from what the one before wrote. A call cancelled while it waits leaves
+    the queue."""
     if not path:
-        return nullcontext()
+        yield
+        return
     target = os.path.normcase(Path(path).expanduser().resolve()).casefold()  # macOS ignores case too
     with _guard:
-        return _turns.setdefault(target, threading.Lock())
+        lock = _turns.setdefault(target, threading.Lock())
+    while not lock.acquire(timeout=0.1):
+        cancel.check()
+    try:
+        yield
+    finally:
+        lock.release()
 
 
 def _log(entry: dict, settings: config.Settings) -> None:
@@ -132,8 +142,9 @@ def _complete(settings: config.Settings, key: str, system: str, prompt: str, eff
                 del optional[k]
 
     parts, finish, usage, answered = [], None, None, False
-    with stream:
+    with stream:  # leaving it closes the connection: a cancelled call stops costing the provider
         for chunk in stream:
+            cancel.check()
             usage = chunk.usage or usage
             if chunk.choices:
                 answered = True
@@ -198,6 +209,7 @@ def run(task: str, file_paths: list[str] | None, effort: str, output_path: str |
     prompt = f"{files.text}\n\n{head}TASK:\n{task}" if files.text else head + task
     system = SYSTEM_EDIT if target else SYSTEM_FILE if output_path else SYSTEM_ANSWER + SYSTEM_QUOTE * quote
 
+    cancel.check()
     try:
         res = _complete(settings, key, system, prompt, effort)
     except Exception as e:  # noqa: BLE001 - any provider error goes back to Claude as text
@@ -288,6 +300,7 @@ def delegate_to_nemotron(
         "output": bool(output_path or edit_path),
         "edit": bool(edit_path),
     }
+    result = ""
     try:
         with _turn(output_path or edit_path):
             start = time.monotonic()  # the wait for a turn is not the provider's time
@@ -295,9 +308,13 @@ def delegate_to_nemotron(
     except Exception as e:  # noqa: BLE001 - never crash the server on one call
         entry["error"] = type(e).__name__
         result = f"ERROR: {type(e).__name__}: {str(e)[:500]}"
-    entry["returned_chars"] = len(result)
-    entry["seconds"] = round(time.monotonic() - start, 1)
-    _log(entry, settings)
+    except cancel.CancelledError:
+        entry["error"] = "cancelled"  # nothing goes back: the MCP layer has already answered the client
+        raise
+    finally:
+        entry["returned_chars"] = len(result)
+        entry["seconds"] = round(time.monotonic() - start, 1)
+        _log(entry, settings)
     return result
 
 
@@ -306,8 +323,12 @@ def delegate_to_nemotron(
     openWorldHint=True))
 @functools.wraps(delegate_to_nemotron)
 async def _delegate(*args, **kwargs) -> str:
-    """FastMCP runs a plain function on its event loop, where one call holds up all the others."""
-    return await to_thread.run_sync(functools.partial(delegate_to_nemotron, *args, **kwargs))
+    """FastMCP runs a plain function on its event loop, where one call holds up all the others.
+    A cancelled request stays here until its thread ends (see cancel.py). If the thread still returned
+    an answer, it is dropped: the MCP layer has already answered, and a second answer stops the server."""
+    result = await to_thread.run_sync(functools.partial(delegate_to_nemotron, *args, **kwargs))
+    await lowlevel.checkpoint_if_cancelled()
+    return result
 
 
 def serve() -> None:

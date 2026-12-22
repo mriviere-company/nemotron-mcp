@@ -39,6 +39,7 @@ A call runs `config.load` → `collect.collect` → `_complete` (the only networ
 - **The read hook fails open**: any error or doubt lets the `Read` through, including for files `blocked()` refuses, since Claude then has to read them itself.
 - **`_complete` streams**: an idle connection is cut after a few minutes of reasoning. A stream that ends without a `finish_reason` is an error, never a short answer.
 - **Calls run in parallel, each in a worker thread** (`_delegate`): shared state needs a lock. `_turn` makes calls that write the same file take turns, from reading it to writing it.
+- **Cancellation is cooperative** (`cancel.py`): a thread cannot be interrupted, so a call asks `cancel.check()` while it waits for its turn, before the provider call, at each chunk and just before each write. Put one before any new write. `_delegate` must not return an answer for a cancelled request: the MCP layer has already answered it.
 - **Settings are loaded on every call**, never cached at import.
 - **Errors are returned as text** to Claude, not raised, and recorded as a short code in `entry["error"]`.
 - **Text is processed with `\n` line endings** and `writeback._restore_endings` puts the file's own back. Write through it, or CRLF files get converted.
