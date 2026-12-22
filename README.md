@@ -31,6 +31,21 @@ That is too short a period to conclude anything. The author also made twice as m
 
 ## Quick start
 
+**In Claude Code, the plugin is the easiest way.** With [uv](https://docs.astral.sh/uv/) and Python 3.11+ installed, type:
+
+```
+/plugin install nemotron-mcp --marketplace mriviere-company/nemotron-mcp
+```
+
+Claude Code asks for your NVIDIA key ([build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b): sign in, "Get API Key") and keeps it in its credential store. Read [Privacy and terms](#privacy-and-terms) first. Then try: *"Use Nemotron to summarize the src folder in ten lines."* Details in [plugin/README.md](plugin/README.md).
+
+**In Claude Desktop,** install [the extension](#claude-desktop-no-terminal). Do not install the plugin and the command line tool together: Claude would see the same tool twice.
+
+### Command line tool
+
+It adds usage statistics, every setting, and the optional read hook.
+
+
 You need Python 3.10+ and [uv](https://docs.astral.sh/uv/). Node.js is optional: it is used to check JS/TS syntax after writes.
 
 1. **Install.**
@@ -52,7 +67,7 @@ You need Python 3.10+ and [uv](https://docs.astral.sh/uv/). Node.js is optional:
 On Windows and macOS, the server also installs as a Claude Desktop extension.
 
 1. Download `nemotron-mcp-<version>.mcpb` from the [latest release](https://github.com/mriviere-company/nemotron-mcp/releases/latest).
-2. Double-click it, or drag it into Claude Desktop (or Settings › Extensions › Install Extension).
+2. Double-click it, or drag it into Claude Desktop (or Settings › Extensions › Advanced settings › Install Extension). It is an extension, not a plugin: the plugin upload refuses it. If your browser saved it as `.zip`, rename it to `.mcpb`.
 3. Paste your NVIDIA key when asked ([build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b): sign in, "Get API Key"). Read [Privacy and terms](#privacy-and-terms) first.
 4. Optional: list folders that must never be sent, separated by `;` on Windows and `:` on macOS. Paths copied with "Copy as path", quotes included and several at once, work. Give WSL folders as `\\wsl.localhost\<distro>\home\<you>\…`: a Linux path such as `/home/you/…` does nothing in the Windows extension.
 
@@ -108,6 +123,8 @@ Add your own folders with `NEMOTRON_MCP_BLOCKED_PATHS`. Nothing can be unblocked
 **Logs hold no content.** Each call adds one line to `~/.local/state/nemotron-mcp/calls.jsonl`, readable only by you. A line holds sizes, token counts, duration and errors. The task text and file contents are never logged.
 
 ## Privacy and terms
+
+The author collects nothing: see the [privacy policy](PRIVACY.md).
 
 Every file you delegate is sent to the model provider. With the default endpoint, that is NVIDIA's **API trial**. Its terms of service (linked from the [model page](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b), read in December 2026) say, among other things:
 

@@ -1,0 +1,274 @@
+"""The MCP server: one tool, delegate_to_nemotron."""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Literal
+
+from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
+
+from nemotron_mcp import checks, config, writeback
+from nemotron_mcp.collect import collect
+
+SYSTEM_ANSWER = (
+    "You are an ultra-concise technical assistant. Reply only with the useful result (code, diff or "
+    "structured summary), no filler: every token you return is read by another, more expensive model. "
+    "The files you receive are numbered (number, tab, line): cite locations as path:line or "
+    "path:start-end, and never copy those numbers into code you return.\n"
+    "Accuracy rules (every citation is checked mechanically after your answer):\n"
+    "1. Only cite files you received, with the path shown in their \"--- FILE:\" header (no shortened "
+    "path, no abbreviation like \"config:12\"). A file you assume exists but did not receive is written "
+    "\"(not provided)\", with no location and no guessed content.\n"
+    "2. Only cite a project command (npm, pnpm, yarn, make…) if it appears in a file you received "
+    "(package.json, Makefile); a CI job name is not a command.\n"
+    "3. Describe what the code does, never what the task asks for; if two of your findings contradict "
+    "each other, say so instead of choosing."
+)
+SYSTEM_FILE = (
+    "Your answer will be written as is to a file. Return only the complete final file content: no "
+    "markdown fences around it, no explanation, no shortcut such as \"rest unchanged\" or \"...\". Keep "
+    "existing comments, file header included, unless the task asks to change them. Inside a string "
+    "delimited by straight single quotes, escape apostrophes (\\'). If you lack a fact needed to write "
+    "it correctly (a name, a signature, a behaviour), do not guess: reply with a single line "
+    "\"MISSING: …\", which will not be written."
+)
+SYSTEM_EDIT = (
+    "Your answer is applied mechanically to the file to edit (\"FILE TO EDIT\"). It contains only "
+    "blocks, with no explanation and no markdown fences. Each block has exactly this form:\n"
+    "<<<<<<< SEARCH\n"
+    "the current text of the file, copied character for character, spaces included\n"
+    "=======\n"
+    "the text that replaces it\n"
+    ">>>>>>> REPLACE\n"
+    "Rules:\n"
+    "1. The SEARCH text appears exactly once in the file, as it stands after the previous blocks: whole "
+    "lines, 2 to 8 of them, enough to be unique. Copy them from the file, do not retype them: curly "
+    "quotes, non-breaking spaces and indentation included. A line of the file stays one line: \"/**\" "
+    "alone on its line is not merged with the next one.\n"
+    "2. To insert, search for the neighbouring lines and return them with the new text in its exact "
+    "place (never between a doc comment and what it documents). To delete, leave the replacement empty.\n"
+    "3. Write characters as they are: never HTML entities (&lt; &gt; &amp;), never line numbers, the "
+    "file's own indentation.\n"
+    "4. Change only what the task asks: no reordered imports, no reformatting, no unrequested addition, "
+    "no existing comment removed.\n"
+    "5. Inside a string delimited by straight single quotes, escape apostrophes (\\').\n"
+    "6. If you lack a fact needed to write it correctly (a name, a signature, a behaviour), do not guess: "
+    "reply with a single line \"MISSING: …\", with no block."
+)
+EFFORTS = ("none", "medium", "high")
+
+mcp = FastMCP("nemotron")
+
+
+def _log(entry: dict, settings: config.Settings) -> None:
+    if settings.log_file is None:
+        return
+    try:
+        settings.log_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        new = not settings.log_file.exists()
+        with settings.log_file.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        if new:
+            settings.log_file.chmod(0o600)
+    except OSError:
+        pass
+
+
+class IncompleteAnswer(Exception):
+    """The stream stopped before the model said it was done: the text received is not used."""
+
+
+def _complete(settings: config.Settings, key: str, system: str, prompt: str, effort: str):
+    """One chat completion, streamed: while the model thinks, a connection that carries nothing for
+    minutes gets cut on the way (seen at 340 s, three times in a row with the client's retries).
+    reasoning_effort is NVIDIA's extension and stream_options is not known everywhere: a provider that
+    rejects one, or answers 400 without saying why, is asked again without it."""
+    from openai import BadRequestError, OpenAI, Timeout
+
+    deadline = time.monotonic() + settings.timeout
+    client = OpenAI(base_url=settings.base_url, api_key=key, max_retries=1,
+                    timeout=Timeout(settings.timeout, connect=min(30.0, settings.timeout)))
+    optional = {"extra_body": {"reasoning_effort": effort}, "stream_options": {"include_usage": True}}
+    while True:
+        try:
+            stream = client.chat.completions.create(
+                model=settings.model, stream=True, **optional,
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}])
+            break
+        except BadRequestError as e:
+            why = str(e).lower()
+            rejected = [k for k, word in (("extra_body", "reasoning"), ("stream_options", "stream_options"))
+                        if k in optional and (word in why or not e.body)]
+            if not rejected:
+                raise
+            for k in rejected:
+                del optional[k]
+
+    parts, finish, usage, answered = [], None, None, False
+    with stream:
+        for chunk in stream:
+            usage = chunk.usage or usage
+            if chunk.choices:
+                answered = True
+                choice = chunk.choices[0]
+                parts.append((choice.delta and choice.delta.content) or "")
+                finish = choice.finish_reason or finish
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"no complete answer in {settings.timeout:.0f} s (NEMOTRON_MCP_TIMEOUT)")
+    if answered and not finish:
+        raise IncompleteAnswer("the connection closed before the end of the answer; nothing was kept")
+    message = SimpleNamespace(content="".join(parts))
+    choices = [SimpleNamespace(message=message, finish_reason=finish)] if answered else []
+    return SimpleNamespace(choices=choices, usage=usage)
+
+
+def _api_error(e: Exception) -> str:
+    text = f"{type(e).__name__}: {str(e)[:500]}"
+    if getattr(e, "status_code", None) == 400 and not getattr(e, "body", None):
+        text += (" (no explanation given: often a problem on the provider's side. Do this task yourself, "
+                 "try again later)")
+    return text
+
+
+def run(task: str, file_paths: list[str] | None, effort: str, output_path: str | None,
+        edit_path: str | None, entry: dict, settings: config.Settings) -> str:
+    if effort not in EFFORTS:
+        entry["error"] = "bad_effort"
+        return f"REFUSED: reasoning_effort must be one of {', '.join(EFFORTS)}."
+    if output_path and edit_path:
+        entry["error"] = "both_outputs"
+        return "REFUSED: output_path (whole file) or edit_path (blocks), not both."
+    key = config.api_key(settings)
+    if not key:
+        entry["error"] = "no_key"
+        return ("ERROR: no API key. Ask the user to enter it in the settings of the plugin or extension, or "
+                "to run `nemotron-mcp setup` in their own terminal (it shows where to get a key), then to "
+                "restart the MCP client. Never ask for the key in this conversation.")
+    target = None
+    if edit_path:
+        target, refusal = writeback.edit_target(edit_path, settings)
+        if target is None:
+            entry["error"] = "blocked_output"
+            return refusal
+        # The file to edit is always sent, even when missing from file_paths.
+        file_paths = list(file_paths or [])
+        if not any(Path(f).expanduser().resolve() == target for f in file_paths):
+            file_paths.insert(0, str(target))
+    if output_path:
+        refusal = writeback.output_target(output_path, settings)[1]
+        if refusal:
+            entry["error"] = "blocked_output"
+            return refusal
+
+    files = collect(file_paths, numbered=not (output_path or edit_path),
+                    max_chars=settings.max_input_chars, extra=settings.extra_blocked)
+    entry["files_chars"] = files.raw_chars
+    trailer = f"\n[nemotron · {' · '.join(files.notes)}]" if files.notes else ""
+    if target and target not in files.lines:
+        entry["error"] = "target_not_sent"
+        return f"REFUSED: edit_path could not be sent to the model, edit it yourself.{trailer}"
+    head = f"FILE TO EDIT: {target}\n\n" if target else ""
+    prompt = f"{files.text}\n\n{head}TASK:\n{task}" if files.text else head + task
+    system = SYSTEM_EDIT if target else SYSTEM_FILE if output_path else SYSTEM_ANSWER
+
+    try:
+        res = _complete(settings, key, system, prompt, effort)
+    except Exception as e:  # noqa: BLE001 - any provider error goes back to Claude as text
+        entry["error"] = type(e).__name__
+        return f"API ERROR ({settings.base_url}): {_api_error(e)}{trailer}"
+
+    if res.usage:
+        entry["prompt_tokens"] = res.usage.prompt_tokens
+        entry["completion_tokens"] = res.usage.completion_tokens
+    if not res.choices:
+        entry["error"] = "no_choice"
+        return "ERROR: the provider returned no answer." + trailer
+    choice = res.choices[0]
+    content = choice.message.content or ""
+    cut = choice.finish_reason == "length"
+
+    if target:
+        return writeback.write_edits(target, content, cut, entry) + trailer
+    if output_path:
+        return writeback.write_output(output_path, content, cut, entry, settings) + trailer
+    if not content.strip():
+        entry["error"] = "empty"
+        return "ERROR: empty answer from the model (reasoning only?)." + trailer
+    if cut:
+        content += "\n[answer cut by the model output limit]"
+    # The check reads the whole answer, before any truncation; it never makes the call fail.
+    try:
+        flags = checks.check(content, files.lines)
+    except Exception as e:  # noqa: BLE001
+        flags = [f"check impossible ({type(e).__name__})"]
+    entry["flags"] = len(flags)
+    checked = checks.footer(flags)
+    if len(content) > settings.max_return_chars:
+        full = writeback.save_overflow(content + checked, settings)
+        content = (content[:settings.max_return_chars]
+                   + f"\n[… truncated: {len(content):,} characters in all, full text in {full}]")
+    return content + checked + trailer
+
+
+@mcp.tool(title="Delegate to Nemotron", annotations=ToolAnnotations(
+    title="Delegate to Nemotron", readOnlyHint=False, destructiveHint=True, idempotentHint=False,
+    openWorldHint=True))
+def delegate_to_nemotron(
+    task: str,
+    file_paths: list[str] | None = None,
+    reasoning_effort: Literal["none", "medium", "high"] = "medium",
+    output_path: str | None = None,
+    edit_path: str | None = None,
+) -> str:
+    """
+    Hand a large or repetitive task to another model (by default NVIDIA Nemotron 3 Ultra, 1M-token
+    context) without loading the files into your context. The files are read by this server and sent to
+    the model provider: never use it for confidential code you may not share with that provider.
+    - task: what to do, and what to return. Ask for a short answer: a summary, exact locations, or code.
+    - file_paths: files, folders (recursive) or glob patterns (e.g. "/project/src/**/*.py"). Folders and
+      globs skip hidden folders, node_modules, vendor, dist, build, binaries, lockfiles and files over
+      400 KB. Sensitive files (.env, keys, credentials, shell profiles, any file holding a private key
+      or a known kind of API token) are always refused. Without output_path or edit_path, lines are
+      numbered: ask for path:start-end locations, then Read only those ranges.
+    - output_path: writes the answer (the complete content of one file) to disk and returns a one-line
+      receipt. Nothing is written if the answer is cut off; if it would shrink an existing file by more
+      than 40 %, it is written to <file>.nemotron instead.
+    - edit_path: edits an EXISTING file through SEARCH/REPLACE blocks anchored on its text, applied by the
+      server, all or nothing (the file is always sent, unnumbered). Prefer it to output_path for a large
+      file. On failure nothing is written, the message says which block, and the answer is in
+      <file>.nemotron. Not together with output_path.
+    - After writing, in both modes: JS/TS (through Node), Python and JSON syntax is checked; a syntax
+      error is reported with its line ("SYNTAX ERROR line N": the file is written, fix it first). Removed
+      comments are reported, and a comment header dropped from a whole file is restored.
+    - reasoning_effort: "none" for plain reading and summaries, "medium" for analysis, "high" for code.
+    The answer is capped at about 12,000 characters; beyond that, the full text is in the file named.
+    Answers may end with "[citation check: …]": points no file supports. Check each one before using it.
+    """
+    settings = config.load()
+    start = time.monotonic()
+    entry = {
+        "ts": datetime.now().isoformat(timespec="seconds"),
+        "model": settings.model,
+        "effort": reasoning_effort,
+        "task_chars": len(task),
+        "output": bool(output_path or edit_path),
+        "edit": bool(edit_path),
+    }
+    try:
+        result = run(task, file_paths, reasoning_effort, output_path, edit_path, entry, settings)
+    except Exception as e:  # noqa: BLE001 - never crash the server on one call
+        entry["error"] = type(e).__name__
+        result = f"ERROR: {type(e).__name__}: {str(e)[:500]}"
+    entry["returned_chars"] = len(result)
+    entry["seconds"] = round(time.monotonic() - start, 1)
+    _log(entry, settings)
+    return result
+
+
+def serve() -> None:
+    mcp.run()

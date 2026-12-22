@@ -21,7 +21,11 @@ claude mcp add --scope user nemotron-dev -- uv run --directory "$PWD" nemotron-m
 
 `uv run python scripts/build_mcpb.py` builds `dist/nemotron-mcp-<version>.mcpb` (needs Node.js for `npx`). Double-click the file to install it in Claude Desktop and try it there. `python3 scripts/smoke_mcpb.py dist/nemotron-mcp-<version>.mcpb` checks that it starts. CI does the same on macOS and Windows, and attaches the file to every run.
 
-A release: bump the version in `pyproject.toml`, `src/nemotron_mcp/__init__.py` and `mcpb/manifest.json`, rename the CHANGELOG's Unreleased section to the version, then push a `v<version>` tag. The release is created as a draft: install its own `.mcpb` in Claude Desktop before publishing it.
+A release: bump the version in `pyproject.toml`, `src/nemotron_mcp/__init__.py`, `mcpb/manifest.json` and `plugin/.claude-plugin/plugin.json`, run the sync script below, rename the CHANGELOG's Unreleased section to the version, then push a `v<version>` tag. The release is created as a draft: install its own `.mcpb` in Claude Desktop before publishing it.
+
+### The Claude Code plugin
+
+Users get only the `plugin/` folder, so it holds a copy of the package. After a change in `src/` or in the dependencies, run `uv run python scripts/sync_plugin.py`; a test fails if you forget. `claude plugin validate ./plugin --profile directory --strict` checks it, `python3 scripts/smoke_mcpb.py plugin` starts it. What is merged into `main` with a new version number reaches the plugin's users.
 
 ## Principles
 

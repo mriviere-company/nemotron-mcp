@@ -1,6 +1,7 @@
-"""Start a built Claude Desktop extension the way Claude Desktop does, and list its tools.
+"""Start a built Claude Desktop extension, or the Claude Code plugin, as its host does, and list its tools.
 
     python scripts/smoke_mcpb.py dist/nemotron-mcp-<version>.mcpb
+    python scripts/smoke_mcpb.py plugin
 
 Stdlib only; needs uv. No API key and no call to the provider: it proves that the bundle starts.
 """
@@ -9,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,10 +23,16 @@ LIMIT = 180  # seconds: the first launch downloads the dependencies
 
 def main(bundle: str) -> int:
     with tempfile.TemporaryDirectory(prefix="nemotron-smoke-", ignore_cleanup_errors=True) as d:
-        zipfile.ZipFile(bundle).extractall(d)
-        manifest = json.loads((Path(d) / "manifest.json").read_text(encoding="utf-8"))
-        cfg = manifest["server"]["mcp_config"]
-        cmd = [cfg["command"], *(a.replace("${__dirname}", d) for a in cfg["args"])]
+        if Path(bundle).is_dir():
+            shutil.copytree(bundle, d, dirs_exist_ok=True)
+            manifest = json.loads((Path(d) / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+            cfg = manifest["mcpServers"]["nemotron"]
+        else:
+            zipfile.ZipFile(bundle).extractall(d)
+            manifest = json.loads((Path(d) / "manifest.json").read_text(encoding="utf-8"))
+            cfg = manifest["server"]["mcp_config"]
+        cmd = [cfg["command"], *(a.replace("${__dirname}", d).replace("${CLAUDE_PLUGIN_ROOT}", d)
+                                 for a in cfg["args"])]
         env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
                                 encoding="utf-8", env={**env, "NVIDIA_API_KEY": "fake"})
@@ -57,7 +65,7 @@ def main(bundle: str) -> int:
             except (OSError, subprocess.TimeoutExpired):
                 proc.kill()
                 proc.wait()
-    expected = [t["name"] for t in manifest["tools"]]
+    expected = ["delegate_to_nemotron"]
     if tools != expected:
         raise SystemExit(f"Tools {tools}, expected {expected}.")
     print(f"OK: {Path(bundle).name} starts and lists {', '.join(tools)}")

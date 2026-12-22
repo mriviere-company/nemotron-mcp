@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from typing import Literal
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
 from nemotron_mcp import checks, config, writeback
 from nemotron_mcp.collect import collect
@@ -145,9 +146,9 @@ def run(task: str, file_paths: list[str] | None, effort: str, output_path: str |
     key = config.api_key(settings)
     if not key:
         entry["error"] = "no_key"
-        return ("ERROR: no API key. Ask the user to run `nemotron-mcp setup` in their own terminal (it shows "
-                "where to get a key and asks for it), then to restart the MCP client. Never ask for the key "
-                "in this conversation.")
+        return ("ERROR: no API key. Ask the user to enter it in the settings of the plugin or extension, or "
+                "to run `nemotron-mcp setup` in their own terminal (it shows where to get a key), then to "
+                "restart the MCP client. Never ask for the key in this conversation.")
     target = None
     if edit_path:
         target, refusal = writeback.edit_target(edit_path, settings)
@@ -214,7 +215,9 @@ def run(task: str, file_paths: list[str] | None, effort: str, output_path: str |
     return content + checked + trailer
 
 
-@mcp.tool()
+@mcp.tool(title="Delegate to Nemotron", annotations=ToolAnnotations(
+    title="Delegate to Nemotron", readOnlyHint=False, destructiveHint=True, idempotentHint=False,
+    openWorldHint=True))
 def delegate_to_nemotron(
     task: str,
     file_paths: list[str] | None = None,

@@ -1,0 +1,65 @@
+{
+  "name": "nemotron-mcp",
+  "displayName": "Nemotron MCP (unofficial)",
+  "version": "0.2.0",
+  "description": "Hand big reads and repetitive edits to NVIDIA Nemotron, so they stay out of Claude's context. Unofficial: not affiliated with NVIDIA.",
+  "author": {
+    "name": "Matthieu Rivière"
+  },
+  "homepage": "https://github.com/mriviere-company/nemotron-mcp",
+  "repository": "https://github.com/mriviere-company/nemotron-mcp",
+  "license": "MIT",
+  "keywords": [
+    "nemotron",
+    "nvidia",
+    "delegation",
+    "context",
+    "tokens"
+  ],
+  "userConfig": {
+    "nvidia_api_key": {
+      "type": "string",
+      "title": "NVIDIA API key",
+      "description": "Starts with nvapi-. Create one at https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b (sign in, then Get API Key). The files you delegate are sent to NVIDIA.",
+      "sensitive": true,
+      "required": true
+    },
+    "blocked_paths": {
+      "type": "string",
+      "title": "Never send these paths (optional)",
+      "description": "Extra files or folders never sent to NVIDIA, separated by : on Linux and macOS, ; on Windows.",
+      "default": "",
+      "required": false
+    }
+  },
+  "mcpServers": {
+    "nemotron": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}",
+        "--project",
+        "${CLAUDE_PLUGIN_ROOT}",
+        "--frozen",
+        "--isolated",
+        "--no-dev",
+        "--no-build",
+        "--no-config",
+        "--no-python-downloads",
+        "${CLAUDE_PLUGIN_ROOT}/server.py"
+      ],
+      "env": {
+        "NVIDIA_API_KEY": "${user_config.nvidia_api_key}",
+        "NEMOTRON_MCP_BLOCKED_PATHS": "${user_config.blocked_paths}"
+      }
+    }
+  },
+  "network": {
+    "hosts": [
+      "integrate.api.nvidia.com",
+      "pypi.org",
+      "files.pythonhosted.org"
+    ]
+  }
+}

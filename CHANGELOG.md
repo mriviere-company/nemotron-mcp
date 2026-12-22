@@ -4,6 +4,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+### Added
+- A Claude Code plugin, installed with one command: it asks for the key, keeps it in Claude Code's credential store, and brings a skill that says when to delegate. The repository is its marketplace.
+- The tool declares its title and annotations (it can write files and reaches an outside service).
+- A [privacy policy](PRIVACY.md).
+
+### Changed
+- The "no API key" error also points to the settings of the plugin or extension.
+
 ## [0.1.0] - 2026-12-22
 
 First public release, extracted from the author's private tool (used daily since December 11, 2026).
