@@ -1,6 +1,6 @@
 [project]
 name = "nemotron-mcp"
-version = "0.3.0"
+version = "0.3.1"
 description = "An MCP server that lets Claude Code hand big reads and repetitive edits to NVIDIA Nemotron (or any OpenAI-compatible model), so they stay out of Claude's context."
 readme = "README.md"
 license = "MIT"

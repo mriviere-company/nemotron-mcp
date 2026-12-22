@@ -1,7 +1,7 @@
 {
   "name": "nemotron-mcp",
   "displayName": "Nemotron MCP (unofficial)",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Hand big reads and repetitive edits to NVIDIA Nemotron, so they stay out of Claude's context. Unofficial: not affiliated with NVIDIA.",
   "author": {
     "name": "Matthieu Rivière"
