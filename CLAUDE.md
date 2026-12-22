@@ -13,6 +13,7 @@ uv run pytest tests/test_policy.py::test_writes_stay_inside_roots
 uv run ruff check src tests               # lint; CI runs both on Linux and macOS, Python 3.10–3.13
 uv run nemotron-mcp check                 # effective settings, and whether an API key is found
 uv run python scripts/build_mcpb.py       # Claude Desktop extension → dist/*.mcpb (needs Node for npx)
+python3 scripts/smoke_mcpb.py dist/*.mcpb # start the built extension, list its tools
 ```
 
 JS/TS syntax tests need `node` (22+) and the citation tests need `git`; without them they are skipped, not failed.
@@ -36,6 +37,7 @@ A call runs `config.load` → `collect.collect` → `_complete` (the only networ
 - **`policy.py` is the security boundary.** `blocked()` decides what may be sent (used by `collect` and the read hook); `writable()` decides where writes go, and includes `blocked()`. Both expect resolved paths. `find_secret()` refuses a file for its content; `collect` applies it to every file.
 - **`config.py`, `policy.py` and `hook.py` must stay free of third-party imports**: the `read-hook` command runs on every Claude Code `Read`. For the same reason `cli.py` imports its subcommands lazily.
 - **The read hook fails open**: any error or doubt lets the `Read` through, including for files `blocked()` refuses, since Claude then has to read them itself.
+- **`_complete` streams**: an idle connection is cut after a few minutes of reasoning. A stream that ends without a `finish_reason` is an error, never a short answer.
 - **Settings are loaded on every call**, never cached at import.
 - **Errors are returned as text** to Claude, not raised, and recorded as a short code in `entry["error"]`.
 - **Text is processed with `\n` line endings** and `writeback._restore_endings` puts the file's own back. Write through it, or CRLF files get converted.
@@ -52,7 +54,7 @@ A call runs `config.load` → `collect.collect` → `_complete` (the only networ
 
 ## Tests
 
-No test reaches a real provider: `tests/test_server.py` replaces `server._complete` with `FakeProvider`, so keep its signature in sync. `tests/test_wizard.py` drives setup through a `FakeTerminal` that fails on any question it was not scripted to answer. An autouse fixture gives every test a fake `HOME` and clears the key, path and endpoint variables.
+No test reaches a real provider: `tests/test_complete.py` runs `_complete` against a local HTTP server; `tests/test_server.py` replaces `server._complete` with `FakeProvider`, so keep its signature in sync. `tests/test_wizard.py` drives setup through a `FakeTerminal` that fails on any question it was not scripted to answer. An autouse fixture gives every test a fake `HOME` and clears the key, path and endpoint variables.
 
 ## Project rules (from CONTRIBUTING.md)
 

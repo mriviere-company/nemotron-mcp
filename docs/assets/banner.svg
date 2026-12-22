@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" role="img" aria-label="Claude sends a task to nemotron-mcp, which sends the files to Nemotron 3 Ultra and returns only a short answer" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <rect width="1200" height="420" rx="20" fill="#10151c"/>
+  <text x="60" y="84" font-size="42" font-weight="700" fill="#f4f6f8">nemotron-mcp</text>
+  <text x="60" y="122" font-size="22" fill="#a9b4c0">Big reads and repetitive edits go to another model. Claude gets the answer.</text>
+  <g fill="#1a212b" stroke="#34404e" stroke-width="2">
+    <rect x="60" y="180" width="270" height="150" rx="14"/>
+    <rect x="465" y="180" width="270" height="150" rx="14" stroke="#76b900"/>
+    <rect x="870" y="180" width="270" height="150" rx="14"/>
+  </g>
+  <g text-anchor="middle">
+    <g font-size="23" font-weight="600" fill="#f4f6f8">
+      <text x="195" y="243">Claude</text><text x="600" y="243">nemotron-mcp</text><text x="1005" y="243">Nemotron 3 Ultra</text>
+    </g>
+    <g font-size="18" fill="#a9b4c0">
+      <text x="195" y="277">decides and verifies</text><text x="600" y="277">reads, checks, writes</text><text x="1005" y="277">does the bulk work</text>
+    </g>
+    <g font-size="17">
+      <text x="397" y="216" fill="#e8a387">task + paths</text><text x="802" y="216" fill="#a4d64a">≈ 128k tokens</text>
+      <text x="397" y="318" fill="#e8a387">≈ 2k tokens</text><text x="802" y="318" fill="#a4d64a">answer</text>
+    </g>
+    <text x="600" y="380" font-size="18" fill="#a9b4c0">A typical read in the author's use. Secrets are refused before anything is sent.</text>
+  </g>
+  <g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#d97757" d="M344 234H450m-10-8 10 8-10 8M450 288H344m10-8-10 8 10 8"/>
+    <path stroke="#76b900" d="M749 234H855m-10-8 10 8-10 8M855 288H749m10-8-10 8 10 8"/>
+  </g>
+</svg>
