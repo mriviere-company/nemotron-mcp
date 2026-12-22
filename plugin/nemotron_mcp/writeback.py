@@ -38,9 +38,12 @@ def save_overflow(text: str, settings: Settings) -> Path:
     from datetime import datetime
 
     settings.overflow_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path = settings.overflow_dir / f"answer-{datetime.now():%Y%m%d-%H%M%S-%f}.md"
-    path.write_text(text, encoding="utf-8")
-    return path
+    # A random part in the name: two calls may end at the same instant.
+    fd, name = tempfile.mkstemp(prefix=f"answer-{datetime.now():%Y%m%d-%H%M%S}-", suffix=".md",
+                                dir=settings.overflow_dir)
+    with open(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    return Path(name)
 
 
 def strip_fences(text: str) -> str:

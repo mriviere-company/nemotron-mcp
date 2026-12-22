@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import functools
 import json
+import os
+import threading
 import time
+from contextlib import AbstractContextManager, nullcontext
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal
 
+from anyio import to_thread
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
@@ -63,18 +68,31 @@ SYSTEM_EDIT = (
 EFFORTS = ("none", "medium", "high")
 
 mcp = FastMCP("nemotron")
+_guard = threading.Lock()  # for the log and for _turns
+_turns: dict[str, threading.Lock] = {}
+
+
+def _turn(path: str | None) -> AbstractContextManager:
+    """Calls run in parallel, but those that write the same file take turns, from reading it to writing
+    it: a later one must start from what the one before wrote."""
+    if not path:
+        return nullcontext()
+    target = os.path.normcase(Path(path).expanduser().resolve()).casefold()  # macOS ignores case too
+    with _guard:
+        return _turns.setdefault(target, threading.Lock())
 
 
 def _log(entry: dict, settings: config.Settings) -> None:
     if settings.log_file is None:
         return
     try:
-        settings.log_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        new = not settings.log_file.exists()
-        with settings.log_file.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        if new:
-            settings.log_file.chmod(0o600)
+        with _guard:
+            settings.log_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            new = not settings.log_file.exists()
+            with settings.log_file.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            if new:
+                settings.log_file.chmod(0o600)
     except OSError:
         pass
 
@@ -215,9 +233,6 @@ def run(task: str, file_paths: list[str] | None, effort: str, output_path: str |
     return content + checked + trailer
 
 
-@mcp.tool(title="Delegate to Nemotron", annotations=ToolAnnotations(
-    title="Delegate to Nemotron", readOnlyHint=False, destructiveHint=True, idempotentHint=False,
-    openWorldHint=True))
 def delegate_to_nemotron(
     task: str,
     file_paths: list[str] | None = None,
@@ -260,7 +275,9 @@ def delegate_to_nemotron(
         "edit": bool(edit_path),
     }
     try:
-        result = run(task, file_paths, reasoning_effort, output_path, edit_path, entry, settings)
+        with _turn(output_path or edit_path):
+            start = time.monotonic()  # the wait for a turn is not the provider's time
+            result = run(task, file_paths, reasoning_effort, output_path, edit_path, entry, settings)
     except Exception as e:  # noqa: BLE001 - never crash the server on one call
         entry["error"] = type(e).__name__
         result = f"ERROR: {type(e).__name__}: {str(e)[:500]}"
@@ -268,6 +285,15 @@ def delegate_to_nemotron(
     entry["seconds"] = round(time.monotonic() - start, 1)
     _log(entry, settings)
     return result
+
+
+@mcp.tool(title="Delegate to Nemotron", annotations=ToolAnnotations(
+    title="Delegate to Nemotron", readOnlyHint=False, destructiveHint=True, idempotentHint=False,
+    openWorldHint=True))
+@functools.wraps(delegate_to_nemotron)
+async def _delegate(*args, **kwargs) -> str:
+    """FastMCP runs a plain function on its event loop, where one call holds up all the others."""
+    return await to_thread.run_sync(functools.partial(delegate_to_nemotron, *args, **kwargs))
 
 
 def serve() -> None:

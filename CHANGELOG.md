@@ -11,6 +11,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The plugin passes its options to the server as `CLAUDE_PLUGIN_OPTION_NVIDIA_API_KEY` and `CLAUDE_PLUGIN_OPTION_BLOCKED_PATHS`, the names the plugin directory asks for. Its blocked paths now add to `NEMOTRON_MCP_BLOCKED_PATHS` instead of replacing it.
 - The plugin manifest no longer has a `network` field: it was only declarative, and the plugin directory reports it as unknown. The hosts are still listed in the plugin README.
 
+### Fixed
+- Calls sent together run in parallel: each one used to wait for the one before. Calls that write the same file still take turns.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added
