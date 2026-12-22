@@ -8,7 +8,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The citation check reports a function placed in the wrong file, when its name is right next to the citation, absent from the file cited and defined in another file sent.
 
 ### Fixed
-- Locations given as absolute paths (`/project/app.py:12`) are now checked, and quoted by `quote`: they were ignored.
+- Locations given as absolute paths are now checked, and quoted by `quote`. Those like `/project/app.py:12` were ignored; Windows paths (`C:\project\app.py:12`) were matched by file name only, which could accept or quote the wrong file.
 
 ## [0.3.0] - 2026-12-22
 
