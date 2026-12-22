@@ -38,6 +38,7 @@ A call runs `config.load` → `collect.collect` → `_complete` (the only networ
 - **`config.py`, `policy.py` and `hook.py` must stay free of third-party imports**: the `read-hook` command runs on every Claude Code `Read`. For the same reason `cli.py` imports its subcommands lazily.
 - **The read hook fails open**: any error or doubt lets the `Read` through, including for files `blocked()` refuses, since Claude then has to read them itself.
 - **`_complete` streams**: an idle connection is cut after a few minutes of reasoning. A stream that ends without a `finish_reason` is an error, never a short answer.
+- **Calls run in parallel, each in a worker thread** (`_delegate`): shared state needs a lock. `_turn` makes calls that write the same file take turns, from reading it to writing it.
 - **Settings are loaded on every call**, never cached at import.
 - **Errors are returned as text** to Claude, not raised, and recorded as a short code in `entry["error"]`.
 - **Text is processed with `\n` line endings** and `writeback._restore_endings` puts the file's own back. Write through it, or CRLF files get converted.
