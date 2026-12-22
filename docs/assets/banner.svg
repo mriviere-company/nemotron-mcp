@@ -8,7 +8,7 @@
     <rect x="870" y="180" width="270" height="150" rx="14"/>
   </g>
   <g text-anchor="middle">
-    <g font-size="25" font-weight="600" fill="#f4f6f8">
+    <g font-size="23" font-weight="600" fill="#f4f6f8">
       <text x="195" y="243">Claude</text><text x="600" y="243">nemotron-mcp</text><text x="1005" y="243">Nemotron 3 Ultra</text>
     </g>
     <g font-size="18" fill="#a9b4c0">
