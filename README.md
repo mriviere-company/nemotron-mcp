@@ -81,7 +81,7 @@ What to know:
 
 ## The tool
 
-`delegate_to_nemotron(task, file_paths, reasoning_effort, output_path, edit_path)`
+`delegate_to_nemotron(task, file_paths, reasoning_effort, output_path, edit_path, quote)`
 
 | Parameter | |
 |---|---|
@@ -90,6 +90,7 @@ What to know:
 | `reasoning_effort` | `none` for plain reading, `medium` for analysis, `high` for code. |
 | `output_path` | Writes the answer (one whole file) to disk. Returns a one-line receipt. |
 | `edit_path` | Edits an existing file through `SEARCH/REPLACE` blocks anchored on its text, applied by the server, all or nothing. Better than `output_path` for large files. |
+| `quote` | Adds, under an answer, the real text of each `path:start-end` it cites, copied from the files and not from the model. Claude does not have to read them again. Ranges that would push the answer past its size limit are named instead. |
 
 What the server checks for you:
 

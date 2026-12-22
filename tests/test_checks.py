@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from nemotron_mcp.checks import check, footer
+from nemotron_mcp.checks import check, footer, quotes
 from nemotron_mcp.collect import collect
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
@@ -53,3 +53,34 @@ def test_unsupported_points_are_flagged(sent, text, want):
 def test_footer():
     assert footer([]) == ""
     assert "[citation check: 2 point(s)" in footer(["a", "b"])
+
+
+R = "packages/client/src/renderer.ts"
+C = "packages/shared/src/config/index.ts"
+
+
+def test_quotes_copy_the_files_and_merge_ranges(sent):
+    out = quotes(f"`{C}:10-12`, then `{C}:12-13` and `config/index.ts:30`; again `{C}:10-12`.", sent, 5000)
+    assert f"--- {C}:10-13 ---\n10\texport const C10 = 10;\n" in out and out.count("C11 = 11") == 1
+    assert f"--- {C}:28-32 ---" in out  # a single line comes with two lines around it
+
+
+@pytest.mark.parametrize("text", [
+    "no location", f"`{R}`", f"`{R}:90-500`", f"`{R}:0-3`", f"`{R}:20-10`", "`packages/client/src/atlas.ts:1`"])
+def test_nothing_is_quoted_without_a_valid_citation(sent, text):
+    assert quotes(text, sent, 5000) == "\n\n[quote: the answer cites no usable path:start-end]"
+
+
+def test_ambiguous_file_is_not_quoted(tmp_path):
+    assert "no usable" in quotes("`a.py:1`", {tmp_path / "x/a.py": ["1"], tmp_path / "y/a.py": ["2"]}, 5000)
+
+
+def test_quotes_stay_within_the_budget(sent):
+    out = quotes(f"`{R}:1-100` and `{C}:1-2`", sent, 200)
+    assert f"[not quoted, no room left: {R}:1-100]" in out and "C2 = 2" in out and "let x" not in out
+    assert quotes(f"`{C}:1-2`", sent, -5).strip() == f"[not quoted, no room left: {C}:1-2]"
+
+
+def test_long_lines_are_shortened(tmp_path):
+    out = quotes("`min.js:1`", {tmp_path / "min.js": ["x" * 9000]}, 1000)
+    assert "x" * 300 + "…" in out and len(out) < 400
