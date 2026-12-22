@@ -43,14 +43,14 @@ jobs:
           path: dist/*.mcpb
           if-no-files-found: error
 
-  # Starts the built extension the way Claude Desktop does, on the systems it targets.
+  # Starts the built extension and the Claude Code plugin the way their hosts do.
   extension-starts:
     needs: extension
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -60,6 +60,7 @@ jobs:
           path: dist
       - run: uv run --no-project --python 3.13 scripts/smoke_mcpb.py dist/nemotron-mcp-*.mcpb
         shell: bash
+      - run: uv run --no-project --python 3.13 scripts/smoke_mcpb.py plugin
 
   # The one check the main branch requires.
   ci:

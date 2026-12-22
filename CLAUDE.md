@@ -43,13 +43,15 @@ A call runs `config.load` → `collect.collect` → `_complete` (the only networ
 - **Text is processed with `\n` line endings** and `writeback._restore_endings` puts the file's own back. Write through it, or CRLF files get converted.
 - **Failed writes leave the target untouched.** Failed edits and whole-file answers that shrink a file by more than 40 % go to `<file>.nemotron`; cut whole-file answers go to the overflow folder. A syntax error does not block the write: it is reported in the receipt.
 
+- **`plugin/` is the Claude Code plugin**, installed from this repository (`.claude-plugin/marketplace.json`). `plugin/nemotron_mcp`, `pyproject.toml` and `uv.lock` there are generated: after a change in `src/` or in the dependencies, run `uv run python scripts/sync_plugin.py`.
+
 ### Strings and fields that must change together
 
 - The prompts in `server.py` and their parsers: `MISSING` and the SEARCH/REPLACE markers in `edits.py`, "(not provided)" in `checks.NOT_SENT_RE`.
 - The log fields set through `entry` (`server.py`, `writeback.py`) and those read by `stats.py`.
 - The tool's docstring is what Claude sees as the tool description: update it when behaviour changes.
 - A new environment variable: `config.load`, the list cleared in `tests/conftest.py`, and the configuration table in both READMEs.
-- The version is in `pyproject.toml`, `src/nemotron_mcp/__init__.py` and `mcpb/manifest.json`.
+- The version is in `pyproject.toml`, `src/nemotron_mcp/__init__.py`, `mcpb/manifest.json` and `plugin/.claude-plugin/plugin.json`.
 - `mcpb/manifest.json` (the Claude Desktop extension) names env variables and the tool: `tests/test_manifest.py` checks them against `config.py` and `server.py`.
 
 ## Tests

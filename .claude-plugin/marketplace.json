@@ -1,0 +1,14 @@
+{
+  "name": "nemotron-mcp",
+  "owner": {
+    "name": "Matthieu Rivière"
+  },
+  "description": "The nemotron-mcp plugin for Claude Code.",
+  "plugins": [
+    {
+      "name": "nemotron-mcp",
+      "source": "./plugin",
+      "description": "Hand big reads and repetitive edits to NVIDIA Nemotron, so they stay out of Claude's context. Unofficial: not affiliated with NVIDIA."
+    }
+  ]
+}

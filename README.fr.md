@@ -31,6 +31,21 @@ C'est trop court pour en tirer des conclusions. L'auteur a aussi fait deux fois 
 
 ## Démarrage rapide
 
+**Dans Claude Code, le plugin est le plus simple.** Avec [uv](https://docs.astral.sh/uv/) et Python 3.11+ installés, tapez :
+
+```
+/plugin install nemotron-mcp --marketplace mriviere-company/nemotron-mcp
+```
+
+Claude Code demande votre clé NVIDIA ([build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b) : connectez-vous, « Get API Key ») et la garde dans son coffre d'identifiants. Lisez d'abord [Confidentialité et conditions](#confidentialité-et-conditions). Essayez ensuite : *« Utilise Nemotron pour résumer le dossier src en dix lignes. »* Détails dans [plugin/README.md](plugin/README.md) (en anglais).
+
+**Dans Claude Desktop,** installez [l'extension](#claude-desktop-sans-terminal). N'installez pas à la fois le plugin et l'outil en ligne de commande : Claude verrait deux fois le même outil.
+
+### Outil en ligne de commande
+
+Il ajoute les statistiques d'usage, tous les réglages et le hook de lecture facultatif.
+
+
 Il vous faut Python 3.10+ et [uv](https://docs.astral.sh/uv/). Node.js est optionnel : il sert à vérifier la syntaxe JS/TS après les écritures.
 
 1. **Installez.**
@@ -52,7 +67,7 @@ Il vous faut Python 3.10+ et [uv](https://docs.astral.sh/uv/). Node.js est opt
 Sous Windows et macOS, le serveur s'installe aussi comme extension de Claude Desktop.
 
 1. Téléchargez `nemotron-mcp-<version>.mcpb` depuis la [dernière release](https://github.com/mriviere-company/nemotron-mcp/releases/latest).
-2. Double-cliquez dessus, ou glissez-le dans Claude Desktop (ou Réglages › Extensions › Installer une extension).
+2. Double-cliquez dessus, ou glissez-le dans Claude Desktop (ou Réglages › Extensions › Paramètres avancés › Installer une extension). C'est une extension, pas un plugin : l'import de plugin la refuse. Si votre navigateur l'a enregistrée en `.zip`, renommez-la en `.mcpb`.
 3. Collez votre clé NVIDIA quand elle est demandée ([build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b) : connectez-vous, « Get API Key »). Lisez d'abord [Confidentialité et conditions](#confidentialité-et-conditions).
 4. Facultatif : listez les dossiers qui ne doivent jamais partir, séparés par `;` sous Windows et `:` sous macOS. Les chemins copiés avec « Copier en tant que chemin d'accès », guillemets compris et plusieurs à la fois, fonctionnent. Donnez les dossiers WSL sous la forme `\\wsl.localhost\<distro>\home\<vous>\…` : un chemin Linux comme `/home/vous/…` ne fait rien dans l'extension Windows.
 
@@ -108,6 +123,8 @@ Ajoutez vos propres dossiers avec `NEMOTRON_MCP_BLOCKED_PATHS`. Rien ne peut êt
 **Le journal ne garde aucun contenu.** Chaque appel ajoute une ligne à `~/.local/state/nemotron-mcp/calls.jsonl`, lisible seulement par vous. Une ligne contient les tailles, compteurs de tokens, durée et erreurs. Le texte de la tâche et le contenu des fichiers ne sont jamais journalisés.
 
 ## Confidentialité et conditions
+
+L'auteur ne collecte rien : voir la [politique de confidentialité](PRIVACY.md) (en anglais).
 
 Chaque fichier que vous déléguez est envoyé au fournisseur du modèle. Avec l'API par défaut, c'est l'**API d'essai** de NVIDIA. Ses conditions d'utilisation (liées depuis la [page du modèle](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b), lues en décembre 2026) disent, entre autres :
 

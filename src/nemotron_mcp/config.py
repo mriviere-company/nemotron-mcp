@@ -105,7 +105,7 @@ def api_key(settings: Settings) -> str:
     """The key from the environment, or else from the key file (read on each call, never logged)."""
     for var in KEY_VARS:
         key = os.environ.get(var, "").strip()
-        if key:
+        if key and not key.startswith("${"):  # a placeholder the host left unfilled
             return key
     try:
         lines = settings.key_file.read_text(encoding="utf-8").splitlines()
