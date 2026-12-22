@@ -149,7 +149,7 @@ Un appel échoué ou refusé compte comme un coût, jamais comme une économie.
 - **C'est lent.** 38 s par appel à la médiane chez l'auteur, parfois plusieurs minutes. Cela convient aux grosses lectures, pas aux recherches rapides.
 - **L'autre modèle fait des erreurs.** La vérification des citations en attrape certaines, pas toutes. Claude reste responsable de vérifier, et de décider : architecture, débogage, sécurité, revue.
 - **Estimations.** Le chiffre « tokens gardés hors » compte les caractères et divise par 4.
-- **Testé sur Linux.** macOS tourne en CI ; Windows non testé.
+- **Utilisé au quotidien sous Linux seulement.** Les tests tournent aussi sous macOS et Windows en CI.
 
 ## Désinstallation
 
