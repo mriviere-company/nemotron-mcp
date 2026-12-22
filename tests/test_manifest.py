@@ -107,3 +107,12 @@ def test_release_checkout_drops_the_token():
     # mcpb and its npm dependencies run in this job: the write token must not stay in .git/config.
     text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert "persist-credentials: false" in text
+
+
+def test_registry_entry():
+    entry = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
+    assert entry["name"] == "io.github.mriviere-company/nemotron-mcp" and len(entry["description"]) <= 100
+    source = inspect.getsource(config)
+    for var in entry["packages"][0]["environmentVariables"]:
+        assert var["name"] in config.KEY_VARS or f'"{var["name"]}"' in source
+        assert var.get("isSecret", False) == var["name"].endswith("_KEY")

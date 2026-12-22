@@ -1,0 +1,43 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.mriviere-company/nemotron-mcp",
+  "title": "Nemotron MCP (unofficial)",
+  "description": "Hand big reads and repetitive edits to NVIDIA Nemotron, to keep them out of Claude's context.",
+  "version": "0.2.0",
+  "websiteUrl": "https://github.com/mriviere-company/nemotron-mcp",
+  "repository": {
+    "url": "https://github.com/mriviere-company/nemotron-mcp",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/mriviere-company/nemotron-mcp/main/plugin/.claude-plugin/icon.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "1024x1024"
+      ]
+    }
+  ],
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/mriviere-company/nemotron-mcp/releases/download/v0.2.0/nemotron-mcp-0.2.0.mcpb",
+      "fileSha256": "f48bebf290f845a6bc7d727b18e899aa74a95079a8eb32ba43b98c66d082281e",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "NVIDIA_API_KEY",
+          "description": "NVIDIA API key from build.nvidia.com. The files you delegate are sent to NVIDIA.",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "NEMOTRON_MCP_BLOCKED_PATHS",
+          "description": "Extra files or folders never sent, separated by : on Linux and macOS, ; on Windows."
+        }
+      ]
+    }
+  ]
+}

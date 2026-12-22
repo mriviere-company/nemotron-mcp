@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- Each published release is listed on the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.mriviere-company/nemotron-mcp`.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added
