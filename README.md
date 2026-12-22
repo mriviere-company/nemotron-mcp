@@ -157,7 +157,7 @@ All settings are environment variables. Pass them with `claude mcp add -e NAME=v
 ## Measure it yourself
 
 ```sh
-nemotron-mcp stats          # week by week: tokens kept out of Claude's context, provider tokens, time
+nemotron-mcp stats          # by week and by mode: tokens kept out of Claude's context, failures, time
 nemotron-mcp stats --json
 ```
 
@@ -168,7 +168,7 @@ A failed or refused call counts as a cost, never as a saving.
 - **It is slow.** 38 s per call at the median in the author's use, sometimes several minutes. It suits big reads, not quick lookups.
 - **The trial endpoint can go down.** From December 19 to 21, 2026, it refused every call the author made. The server then says so, and Claude does the work itself.
 - **The other model makes mistakes.** The citation check catches some of them, not all. Claude stays responsible for verifying, and for decisions: architecture, debugging, security, review.
-- **Estimates.** The "tokens kept out" figure counts characters and divides by 4.
+- **Estimates.** The "tokens kept out" figure counts characters and divides by 4. It is an upper bound: it assumes Claude would have read every file in full.
 - **Used daily on Linux only.** The tests also run on macOS and Windows in CI.
 
 ## Uninstall

@@ -157,7 +157,7 @@ Tous les réglages sont des variables d'environnement. Passez-les avec `claude m
 ## Mesurez vous-même
 
 ```sh
-nemotron-mcp stats          # semaine par semaine : tokens gardés hors du contexte de Claude, tokens fournisseur, temps
+nemotron-mcp stats          # par semaine et par mode : tokens gardés hors du contexte de Claude, échecs, temps
 nemotron-mcp stats --json
 ```
 
@@ -168,7 +168,7 @@ Un appel échoué ou refusé compte comme un coût, jamais comme une économie.
 - **C'est lent.** 38 s par appel à la médiane chez l'auteur, parfois plusieurs minutes. Cela convient aux grosses lectures, pas aux recherches rapides.
 - **L'API d'essai peut tomber en panne.** Du 19 au 21 décembre 2026, elle a refusé tous les appels de l'auteur. Le serveur le dit alors, et Claude fait le travail lui-même.
 - **L'autre modèle fait des erreurs.** La vérification des citations en attrape certaines, pas toutes. Claude reste responsable de vérifier, et de décider : architecture, débogage, sécurité, revue.
-- **Estimations.** Le chiffre « tokens gardés hors » compte les caractères et divise par 4.
+- **Estimations.** Le chiffre « tokens gardés hors » compte les caractères et divise par 4. C'est un maximum : il suppose que Claude aurait lu chaque fichier en entier.
 - **Utilisé au quotidien sous Linux seulement.** Les tests tournent aussi sous macOS et Windows en CI.
 
 ## Désinstallation

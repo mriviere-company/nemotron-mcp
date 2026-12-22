@@ -63,3 +63,38 @@ def test_failed_calls_save_nothing_but_still_cost(isolated_home, capsys):
     assert week["avoided_k"] == 100.0 and week["written_k"] == 0
     assert week["cost_k"] == pytest.approx(5.3 / 4)
     assert week["net_k"] == pytest.approx(100 - 5.3 / 4)
+
+
+def test_stats_by_mode(isolated_home, capsys):
+    log = config.load().log_file
+    log.parent.mkdir(parents=True)
+    ts = {"ts": "2026-12-14T10:00:00", "task_chars": 0, "returned_chars": 0}
+    rows = [
+        {**ts, "files_chars": 40_000, "seconds": 10.0, "output": False, "edit": False, "quoted_chars": 8000},
+        {**ts, "files_chars": 4000, "seconds": 20.0, "output": True, "edit": True},
+        {**ts, "files_chars": 4000, "seconds": 900.0, "output": True, "edit": True, "error": "edit_failed"},
+        {**ts, "files_chars": 4000, "seconds": 5.0, "output": True},  # early logs have no "edit"
+    ]
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    stats.main(as_json=True)
+    out = json.loads(capsys.readouterr().out)
+    assert {m: v["calls"] for m, v in out["modes"].items()} == {"answers": 1, "files": 1, "edits": 2}
+    edits = out["modes"]["edits"]
+    assert edits["errors"] == {"edit_failed": 1} and edits["avoided_k"] == 1.0
+    assert edits["median_seconds"] == 20.0  # successful calls only
+    assert out["quote"] == {"calls": 1, "quoted_k": 2.0}
+    stats.main()
+    text = capsys.readouterr().out
+    assert "1 (50%)" in text and "Failed edits: 1 edit_failed" in text and "Quoted lines: 1 answer(s), 2.0 k" in text
+
+
+def test_a_mode_with_only_failures_has_no_median(isolated_home, capsys):
+    log = config.load().log_file
+    log.parent.mkdir(parents=True)
+    row = {"ts": "2026-12-14T10:00:00", "task_chars": 0, "returned_chars": 0, "seconds": 3.0, "error": "no_key"}
+    log.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    stats.main(as_json=True)
+    assert json.loads(capsys.readouterr().out)["modes"]["answers"]["median_seconds"] is None
+    stats.main()
+    line = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("answers"))
+    assert "N/A" in line and " 0 s" not in line

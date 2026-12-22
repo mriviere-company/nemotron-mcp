@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Added
 - The citation check reports a function placed in the wrong file, when its name is right next to the citation, absent from the file cited and defined in another file sent.
 
+### Changed
+- `nemotron-mcp stats` also shows each mode (answers, whole files, edits) with its failures and their causes, and what `quote` added. It says that the tokens avoided are an upper bound.
+
 ### Fixed
 - Locations given as absolute paths are now checked, and quoted by `quote`. Those like `/project/app.py:12` were ignored; Windows paths (`C:\project\app.py:12`) were matched by file name only, which could accept or quote the wrong file.
 
