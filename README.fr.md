@@ -1,14 +1,15 @@
 # nemotron-mcp
 
-[English version](README.md)
+![Claude envoie une tâche à nemotron-mcp, qui envoie les fichiers à Nemotron 3 Ultra et ne renvoie qu'une réponse courte](docs/assets/banner.fr.svg)
+
+[![CI](https://github.com/mriviere-company/nemotron-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mriviere-company/nemotron-mcp/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/mriviere-company/nemotron-mcp)](https://github.com/mriviere-company/nemotron-mcp/releases/latest)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
+[![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+[Démarrage rapide](#démarrage-rapide) · [Claude Desktop](#claude-desktop-sans-terminal) · [L'outil](#loutil) · [Sécurité](#sécurité) · [Confidentialité et conditions](#confidentialité-et-conditions) · [Configuration](#configuration) · [English](README.md)
 
 Un serveur [MCP](https://modelcontextprotocol.io) qui permet à Claude Code de confier les grosses lectures et les éditions répétitives à un autre modèle, pour qu'elles restent hors du contexte de Claude. Par défaut, il utilise **Nemotron 3 Ultra** de NVIDIA (550 milliards de paramètres, dont 55 milliards actifs, contexte d'un million de tokens) via l'API de NVIDIA. Toute API compatible OpenAI fonctionne aussi.
-
-```
-Claude Code ──« résume src/, donne-moi chemin:ligne »──▶ nemotron-mcp ──fichiers──▶ Nemotron 3 Ultra
-     ▲                                                     │
-     └──────── quelques centaines de tokens de réponse ◀───┘
-```
 
 Claude relit tout son contexte à chaque requête. Un dossier de 100 000 tokens que Claude lit une fois continue de coûter à chaque tour suivant. Avec ce serveur, Claude pose une question sur le dossier. Le serveur lit les fichiers sur votre machine, les envoie à l'autre modèle, et ne renvoie à Claude que la réponse. Pour le code, le serveur écrit le résultat sur le disque lui-même, et Claude reçoit un accusé d'une ligne.
 
@@ -147,6 +148,7 @@ Un appel échoué ou refusé compte comme un coût, jamais comme une économie.
 ## Limites
 
 - **C'est lent.** 38 s par appel à la médiane chez l'auteur, parfois plusieurs minutes. Cela convient aux grosses lectures, pas aux recherches rapides.
+- **L'API d'essai peut tomber en panne.** Du 19 au 21 décembre 2026, elle a refusé tous les appels de l'auteur. Le serveur le dit alors, et Claude fait le travail lui-même.
 - **L'autre modèle fait des erreurs.** La vérification des citations en attrape certaines, pas toutes. Claude reste responsable de vérifier, et de décider : architecture, débogage, sécurité, revue.
 - **Estimations.** Le chiffre « tokens gardés hors » compte les caractères et divise par 4.
 - **Utilisé au quotidien sous Linux seulement.** Les tests tournent aussi sous macOS et Windows en CI.
