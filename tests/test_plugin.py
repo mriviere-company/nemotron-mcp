@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 
+import anyio
 import pytest
 
 import nemotron_mcp
@@ -73,5 +74,16 @@ def test_plugin_blocked_paths_add_to_the_others(monkeypatch, tmp_path):
 
 
 def test_tool_annotations():
-    tool = server.mcp._tool_manager.list_tools()[0]
-    assert tool.title and tool.annotations.destructiveHint is True and tool.annotations.readOnlyHint is False
+    """What a client receives from tools/list. Directories refuse a tool with a hint missing or not a
+    boolean, and the hints must match the handler: it can overwrite a file and it calls a provider."""
+    [tool] = anyio.run(server.mcp.list_tools)
+    sent = tool.model_dump(mode="json", by_alias=True, exclude_none=True)["annotations"]
+    hints = {name: sent.get(name) for name in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")}
+    assert tool.title and hints == {
+        "readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": True}
+
+
+def test_description_says_it_writes():
+    """A host may show only the start of the description: writing must not be left to the argument list."""
+    [tool] = anyio.run(server.mcp.list_tools)
+    assert "WRITES to disk" in tool.description[:600]

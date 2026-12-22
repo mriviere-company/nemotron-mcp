@@ -268,6 +268,8 @@ def delegate_to_nemotron(
     Hand a large or repetitive task to another model (by default NVIDIA Nemotron 3 Ultra, 1M-token
     context) without loading the files into your context. The files are read by this server and sent to
     the model provider: never use it for confidential code you may not share with that provider.
+    Read-only by default; with output_path or edit_path it WRITES to disk: it creates, overwrites or
+    edits that one file.
     - task: what to do, and what to return. Ask for a short answer: a summary, exact locations, or code.
     - file_paths: files, folders (recursive) or glob patterns (e.g. "/project/src/**/*.py"). Folders and
       globs skip hidden folders, node_modules, vendor, dist, build, binaries, lockfiles and files over
