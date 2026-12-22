@@ -124,3 +124,19 @@ def test_long_answer_is_truncated_to_a_file(project, monkeypatch):
     monkeypatch.setenv("NEMOTRON_MCP_MAX_RETURN_CHARS", "1000")
     out = server.delegate_to_nemotron("Summarize", None, "none")
     assert "truncated" in out and len(out) < 1500
+
+
+def test_quote_adds_the_cited_lines(project, monkeypatch):
+    fake = install(monkeypatch, "x is set at `app.py:3-4`.")
+    out = server.delegate_to_nemotron("Where?", [str(project)], "none", quote=True)
+    assert out.startswith("x is set at") and "--- app.py:3-4 ---\n3\t\n4\tx = 1" in out
+    assert server.SYSTEM_QUOTE in fake.prompts[0][0]
+    out = server.delegate_to_nemotron("Where?", [str(project)], "none")
+    assert "quoted" not in out and server.SYSTEM_QUOTE not in fake.prompts[1][0]
+
+
+def test_quotes_leave_the_answer_within_its_limit(project, monkeypatch):
+    install(monkeypatch, "See `app.py:4`. " + "word " * 5000)
+    monkeypatch.setenv("NEMOTRON_MCP_MAX_RETURN_CHARS", "1000")
+    out = server.delegate_to_nemotron("Where?", [str(project)], "none", quote=True)
+    assert "truncated" in out and "[not quoted, no room left: app.py:2-4]" in out and len(out) < 1500

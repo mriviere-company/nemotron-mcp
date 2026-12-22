@@ -81,7 +81,7 @@ Sous Windows et macOS, le serveur s'installe aussi comme extension de Claude Des
 
 ## L'outil
 
-`delegate_to_nemotron(task, file_paths, reasoning_effort, output_path, edit_path)`
+`delegate_to_nemotron(task, file_paths, reasoning_effort, output_path, edit_path, quote)`
 
 | Paramètre | |
 |---|---|
@@ -90,6 +90,7 @@ Sous Windows et macOS, le serveur s'installe aussi comme extension de Claude Des
 | `reasoning_effort` | `none` pour lecture simple, `medium` pour analyse, `high` pour code. |
 | `output_path` | Écrit la réponse (un fichier entier) sur le disque. Renvoie un accusé d'une ligne. |
 | `edit_path` | Modifie un fichier existant par blocs `SEARCH/REPLACE` ancrés sur son texte, appliqués par le serveur, tout ou rien. Meilleur que `output_path` pour les gros fichiers. |
+| `quote` | Ajoute, sous une réponse, le vrai texte de chaque `chemin:début-fin` cité, copié depuis les fichiers et non depuis le modèle. Claude n'a pas à les relire. Les plages qui feraient dépasser la taille limite de la réponse sont seulement nommées. |
 
 Ce que le serveur vérifie pour vous :
 

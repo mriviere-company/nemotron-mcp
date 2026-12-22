@@ -34,6 +34,10 @@ SYSTEM_ANSWER = (
     "3. Describe what the code does, never what the task asks for; if two of your findings contradict "
     "each other, say so instead of choosing."
 )
+SYSTEM_QUOTE = (
+    "\nThe server adds the text of every path:start-end you cite under your answer: never copy code from "
+    "the files yourself. Cite the shortest range that shows each point, with its path written out each time."
+)
 SYSTEM_FILE = (
     "Your answer will be written as is to a file. Return only the complete final file content: no "
     "markdown fences around it, no explanation, no shortcut such as \"rest unchanged\" or \"...\". Keep "
@@ -154,7 +158,7 @@ def _api_error(e: Exception) -> str:
 
 
 def run(task: str, file_paths: list[str] | None, effort: str, output_path: str | None,
-        edit_path: str | None, entry: dict, settings: config.Settings) -> str:
+        edit_path: str | None, entry: dict, settings: config.Settings, quote: bool = False) -> str:
     if effort not in EFFORTS:
         entry["error"] = "bad_effort"
         return f"REFUSED: reasoning_effort must be one of {', '.join(EFFORTS)}."
@@ -192,7 +196,7 @@ def run(task: str, file_paths: list[str] | None, effort: str, output_path: str |
         return f"REFUSED: edit_path could not be sent to the model, edit it yourself.{trailer}"
     head = f"FILE TO EDIT: {target}\n\n" if target else ""
     prompt = f"{files.text}\n\n{head}TASK:\n{task}" if files.text else head + task
-    system = SYSTEM_EDIT if target else SYSTEM_FILE if output_path else SYSTEM_ANSWER
+    system = SYSTEM_EDIT if target else SYSTEM_FILE if output_path else SYSTEM_ANSWER + SYSTEM_QUOTE * quote
 
     try:
         res = _complete(settings, key, system, prompt, effort)
@@ -230,6 +234,13 @@ def run(task: str, file_paths: list[str] | None, effort: str, output_path: str |
         full = writeback.save_overflow(content + checked, settings)
         content = (content[:settings.max_return_chars]
                    + f"\n[… truncated: {len(content):,} characters in all, full text in {full}]")
+    if quote:
+        try:
+            quoted = checks.quotes(content, files.lines, settings.max_return_chars - len(content))
+        except Exception as e:  # noqa: BLE001 - the answer itself is still good
+            quoted = f"\n\n[quote impossible ({type(e).__name__})]"
+        entry["quoted_chars"] = len(quoted)
+        content += quoted
     return content + checked + trailer
 
 
@@ -239,6 +250,7 @@ def delegate_to_nemotron(
     reasoning_effort: Literal["none", "medium", "high"] = "medium",
     output_path: str | None = None,
     edit_path: str | None = None,
+    quote: bool = False,
 ) -> str:
     """
     Hand a large or repetitive task to another model (by default NVIDIA Nemotron 3 Ultra, 1M-token
@@ -257,6 +269,8 @@ def delegate_to_nemotron(
       server, all or nothing (the file is always sent, unnumbered). Prefer it to output_path for a large
       file. On failure nothing is written, the message says which block, and the answer is in
       <file>.nemotron. Not together with output_path.
+    - quote: for an answer, adds the real text of each path:start-end it cites, read from the files, so
+      you need no Read to see it. Ask for few, precise locations. No effect with output_path or edit_path.
     - After writing, in both modes: JS/TS (through Node), Python and JSON syntax is checked; a syntax
       error is reported with its line ("SYNTAX ERROR line N": the file is written, fix it first). Removed
       comments are reported, and a comment header dropped from a whole file is restored.
@@ -277,7 +291,7 @@ def delegate_to_nemotron(
     try:
         with _turn(output_path or edit_path):
             start = time.monotonic()  # the wait for a turn is not the provider's time
-            result = run(task, file_paths, reasoning_effort, output_path, edit_path, entry, settings)
+            result = run(task, file_paths, reasoning_effort, output_path, edit_path, entry, settings, quote)
     except Exception as e:  # noqa: BLE001 - never crash the server on one call
         entry["error"] = type(e).__name__
         result = f"ERROR: {type(e).__name__}: {str(e)[:500]}"

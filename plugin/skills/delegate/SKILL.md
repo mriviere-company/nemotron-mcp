@@ -20,6 +20,6 @@ description: How to hand a large read or a repetitive edit to Nemotron with dele
 
 ## Protocol
 1. Pass full paths in `file_paths`: files, folders or globs such as `/project/src/**/*.py`.
-2. Say in `task` what to return, and ask for it short: a summary, or `path:start-end` locations to read afterwards.
+2. Say in `task` what to return, and ask for it short: a summary, or `path:start-end` locations to read afterwards. To see those lines at once, pass `quote: true`: the server adds their real text.
 3. Check every point listed under `[citation check: ...]` before relying on it. No such line does not prove that the answer is right.
 4. After a write, run the tests or look at `git diff --stat`. On "NOT REPLACED", "NOT WRITTEN" or "NOT APPLIED", look at the `.nemotron` proposal first.

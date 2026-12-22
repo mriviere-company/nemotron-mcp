@@ -26,7 +26,7 @@ To try a working copy in Claude Code: `claude mcp add --scope user nemotron-dev 
 
 | Mode | Prompt | Files sent | Result handled by |
 |---|---|---|---|
-| answer (default) | `SYSTEM_ANSWER` | numbered lines | `checks.check` (citations), then truncation to an overflow file |
+| answer (default) | `SYSTEM_ANSWER` | numbered lines | `checks.check` (citations), truncation to an overflow file, then `checks.quotes` if `quote` |
 | `output_path` | `SYSTEM_FILE` | raw | `writeback.write_output` |
 | `edit_path` | `SYSTEM_EDIT` | raw, target always included | `writeback.write_edits` → `edits.apply_edits` |
 

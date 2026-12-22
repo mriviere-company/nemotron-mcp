@@ -30,6 +30,8 @@ BUILTINS = {
 NOT_SENT_RE = re.compile(r"not provided|does not exist|doesn't exist|missing file", re.I)
 CREATE_RE = re.compile(r"creat|new file|to be written|to write|add(?:ing)? a|propos", re.I)
 MAX_FLAGS = 12
+MAX_QUOTED_LINE = 300  # a minified line would use up the whole budget
+AROUND = 2  # lines added on each side of a citation of a single line
 
 
 def _line_at(content: str, pos: int) -> str:
@@ -132,6 +134,52 @@ def check(content: str, sent: dict[Path, list[str]]) -> list[str]:
             if name not in scripts and name not in BUILTINS:
                 flags.append(f"`{tool} {name}`: not among the scripts of the package.json files sent")
     return flags
+
+
+def quotes(content: str, sent: dict[Path, list[str]], budget: int) -> str:
+    """The text of the ranges the answer cites, copied from the files as they were sent, never from the
+    model. Overlapping ranges are merged. A range that does not fit in `budget` characters is left out
+    whole and named, as half an excerpt could mislead."""
+    ranges: dict[Path, list[tuple[int, int]]] = {}
+    labels: dict[Path, str] = {}
+    for m in CITE_RE.finditer(content):
+        cited, a, b = m.groups()
+        hits = _resolve(cited, sent) if a else []
+        if len(hits) != 1:
+            continue  # nothing to quote, or no way to tell which file: check() reports it
+        total, lo, hi = len(sent[hits[0]]), int(a), int(b or a)
+        if not 1 <= lo <= hi <= total:
+            continue
+        if lo == hi:
+            lo, hi = max(1, lo - AROUND), min(total, hi + AROUND)
+        ranges.setdefault(hits[0], []).append((lo, hi))
+        labels.setdefault(hits[0], cited)
+    if not ranges:
+        return "\n\n[quote: the answer cites no usable path:start-end]"
+    parts: list[str] = []
+    left_out: list[str] = []
+    for path, found in ranges.items():
+        merged: list[tuple[int, int]] = []
+        for lo, hi in sorted(found):
+            if merged and lo <= merged[-1][1] + 1:
+                merged[-1] = (merged[-1][0], max(hi, merged[-1][1]))
+            else:
+                merged.append((lo, hi))
+        for lo, hi in merged:
+            name = f"{labels[path]}:{lo}-{hi}"
+            body = "\n".join(f"{n}\t{line[:MAX_QUOTED_LINE]}{'…' if len(line) > MAX_QUOTED_LINE else ''}"
+                             for n, line in enumerate(sent[path][lo - 1:hi], lo))
+            part = f"--- {name} ---\n{body}"
+            if len(part) + 1 > budget:
+                left_out.append(name)
+                continue
+            budget -= len(part) + 1
+            parts.append(part)
+    out = "\n\n[quoted from the files]\n" + "\n".join(parts) if parts else ""
+    if left_out:
+        more = f" and {len(left_out) - MAX_FLAGS} more" if len(left_out) > MAX_FLAGS else ""
+        out += f"\n\n[not quoted, no room left: {', '.join(left_out[:MAX_FLAGS])}{more}]"
+    return out
 
 
 def footer(flags: list[str]) -> str:

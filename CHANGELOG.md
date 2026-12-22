@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 - Each published release is listed on the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.mriviere-company/nemotron-mcp`.
+- `quote`: adds under an answer the real text of the lines it cites, so Claude does not have to read them again.
 
 ### Changed
 - The plugin passes its options to the server as `CLAUDE_PLUGIN_OPTION_NVIDIA_API_KEY` and `CLAUDE_PLUGIN_OPTION_BLOCKED_PATHS`, the names the plugin directory asks for. Its blocked paths now add to `NEMOTRON_MCP_BLOCKED_PATHS` instead of replacing it.
