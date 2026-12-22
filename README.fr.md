@@ -6,6 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/mriviere-company/nemotron-mcp)](https://github.com/mriviere-company/nemotron-mcp/releases/latest)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![M8ven Score](https://m8ven.ai/badge/mcp/mriviere-company-nemotron-mcp-mh66qe?v=df08782bce04c59527140a3a8fe04b53)](https://m8ven.ai/mcp/mriviere-company-nemotron-mcp-mh66qe?s=readme)
 
 [Démarrage rapide](#démarrage-rapide) · [Claude Desktop](#claude-desktop-sans-terminal) · [L'outil](#loutil) · [Sécurité](#sécurité) · [Confidentialité et conditions](#confidentialité-et-conditions) · [Configuration](#configuration) · [English](README.md)
 
