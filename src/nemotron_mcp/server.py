@@ -264,34 +264,8 @@ def delegate_to_nemotron(
     edit_path: str | None = None,
     quote: bool = False,
 ) -> str:
-    """
-    Hand a large or repetitive task to another model (by default NVIDIA Nemotron 3 Ultra, 1M-token
-    context) without loading the files into your context. The files are read by this server and sent to
-    the model provider: never use it for confidential code you may not share with that provider.
-    Read-only by default; with output_path or edit_path it WRITES to disk: it creates, overwrites or
-    edits that one file.
-    - task: what to do, and what to return. Ask for a short answer: a summary, exact locations, or code.
-    - file_paths: files, folders (recursive) or glob patterns (e.g. "/project/src/**/*.py"). Folders and
-      globs skip hidden folders, node_modules, vendor, dist, build, binaries, lockfiles and files over
-      400 KB. Sensitive files (.env, keys, credentials, shell profiles, any file holding a private key
-      or a known kind of API token) are always refused. Without output_path or edit_path, lines are
-      numbered: ask for path:start-end locations, then Read only those ranges.
-    - output_path: writes the answer (the complete content of one file) to disk and returns a one-line
-      receipt. Nothing is written if the answer is cut off; if it would shrink an existing file by more
-      than 40 %, it is written to <file>.nemotron instead.
-    - edit_path: edits an EXISTING file through SEARCH/REPLACE blocks anchored on its text, applied by the
-      server, all or nothing (the file is always sent, unnumbered). Prefer it to output_path for a large
-      file. On failure nothing is written, the message says which block, and the answer is in
-      <file>.nemotron. Not together with output_path.
-    - quote: for an answer, adds the real text of each path:start-end it cites, read from the files, so
-      you need no Read to see it. Ask for few, precise locations. No effect with output_path or edit_path.
-    - After writing, in both modes: JS/TS (through Node), Python and JSON syntax is checked; a syntax
-      error is reported with its line ("SYNTAX ERROR line N": the file is written, fix it first). Removed
-      comments are reported, and a comment header dropped from a whole file is restored.
-    - reasoning_effort: "none" for plain reading and summaries, "medium" for analysis, "high" for code.
-    The answer is capped at about 12,000 characters; beyond that, the full text is in the file named.
-    Answers may end with "[citation check: …]": points no file supports. Check each one before using it.
-    """
+    """The tool, run in the caller's thread. Its description is on `_delegate`, which has the same
+    parameters: change both together."""
     settings = config.load()
     start = time.monotonic()
     entry = {
@@ -320,15 +294,60 @@ def delegate_to_nemotron(
     return result
 
 
+def _named(name: str):
+    """FastMCP titles the tool's schemas after the function's __name__."""
+    def rename(function):
+        function.__name__ = name
+        return function
+    return rename
+
+
+# FastMCP runs a plain function on its event loop, where one call holds up all the others: the work
+# is done in a worker thread. A cancelled request stays here until its thread ends (see cancel.py). If
+# the thread still returned an answer, it is dropped: the MCP layer has already answered, and a second
+# answer stops the server.
 @mcp.tool(name="delegate_to_nemotron", title="Delegate to Nemotron", annotations=ToolAnnotations(
     title="Delegate to Nemotron", readOnlyHint=False, destructiveHint=True, idempotentHint=False,
     openWorldHint=True))
-@functools.wraps(delegate_to_nemotron)
-async def _delegate(*args, **kwargs) -> str:
-    """FastMCP runs a plain function on its event loop, where one call holds up all the others.
-    A cancelled request stays here until its thread ends (see cancel.py). If the thread still returned
-    an answer, it is dropped: the MCP layer has already answered, and a second answer stops the server."""
-    result = await to_thread.run_sync(functools.partial(delegate_to_nemotron, *args, **kwargs))
+@_named("delegate_to_nemotron")
+async def _delegate(
+    task: str,
+    file_paths: list[str] | None = None,
+    reasoning_effort: Literal["none", "medium", "high"] = "medium",
+    output_path: str | None = None,
+    edit_path: str | None = None,
+    quote: bool = False,
+) -> str:
+    """
+    Hand a large or repetitive task to another model (by default NVIDIA Nemotron 3 Ultra, 1M-token
+    context) without loading the files into your context. The files are read by this server and sent to
+    the model provider: never use it for confidential code you may not share with that provider.
+    Read-only by default; with output_path or edit_path it WRITES to disk: it creates, overwrites or
+    edits that one file.
+    - task: what to do, and what to return. Ask for a short answer: a summary, exact locations, or code.
+    - file_paths: files, folders (recursive) or glob patterns (e.g. "/project/src/**/*.py"). Folders and
+      globs skip hidden folders, node_modules, vendor, dist, build, binaries, lockfiles and files over
+      400 KB. Sensitive files (.env, keys, credentials, shell profiles, any file holding a private key
+      or a known kind of API token) are always refused. Without output_path or edit_path, lines are
+      numbered: ask for path:start-end locations, then Read only those ranges.
+    - output_path: writes the answer (the complete content of one file) to disk and returns a one-line
+      receipt. Nothing is written if the answer is cut off; if it would shrink an existing file by more
+      than 40 %, it is written to <file>.nemotron instead.
+    - edit_path: edits an EXISTING file through SEARCH/REPLACE blocks anchored on its text, applied by the
+      server, all or nothing (the file is always sent, unnumbered). Prefer it to output_path for a large
+      file. On failure nothing is written, the message says which block, and the answer is in
+      <file>.nemotron. Not together with output_path.
+    - quote: for an answer, adds the real text of each path:start-end it cites, read from the files, so
+      you need no Read to see it. Ask for few, precise locations. No effect with output_path or edit_path.
+    - After writing, in both modes: JS/TS (through Node), Python and JSON syntax is checked; a syntax
+      error is reported with its line ("SYNTAX ERROR line N": the file is written, fix it first). Removed
+      comments are reported, and a comment header dropped from a whole file is restored.
+    - reasoning_effort: "none" for plain reading and summaries, "medium" for analysis, "high" for code.
+    The answer is capped at about 12,000 characters; beyond that, the full text is in the file named.
+    Answers may end with "[citation check: …]": points no file supports. Check each one before using it.
+    """
+    result = await to_thread.run_sync(functools.partial(
+        delegate_to_nemotron, task, file_paths, reasoning_effort, output_path, edit_path, quote))
     await lowlevel.checkpoint_if_cancelled()
     return result
 

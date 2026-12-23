@@ -51,7 +51,7 @@ A call runs `config.load` → `collect.collect` → `_complete` (the only networ
 
 - The prompts in `server.py` and their parsers: `MISSING` and the SEARCH/REPLACE markers in `edits.py`, "(not provided)" in `checks.NOT_SENT_RE`.
 - The log fields set through `entry` (`server.py`, `writeback.py`) and those read by `stats.py`.
-- The tool's docstring is what Claude sees as the tool description: update it when behaviour changes.
+- The docstring of `_delegate`, the function under `@mcp.tool`, is what Claude sees as the tool description: update it when behaviour changes. Its parameters are repeated on `delegate_to_nemotron`, the synchronous function the tests call; a test checks that the two match.
 - A new environment variable: `config.load`, the list cleared in `tests/conftest.py`, and the configuration table in both READMEs.
 - The version is in `pyproject.toml`, `src/nemotron_mcp/__init__.py`, `mcpb/manifest.json` and `plugin/.claude-plugin/plugin.json`.
 - `mcpb/manifest.json` (the Claude Desktop extension) names env variables and the tool: `tests/test_manifest.py` checks them against `config.py` and `server.py`.
