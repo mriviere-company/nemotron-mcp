@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import json
 import os
+import socket
 import threading
 import time
 from collections.abc import Iterator
@@ -115,49 +116,132 @@ class IncompleteAnswer(Exception):
     """The stream stopped before the model said it was done: the text received is not used."""
 
 
+RETRY_PAUSE = 0.5  # seconds before the one retry of a request that failed
+CONNECT_TIMEOUT = 30.0
+# The reader's own timeouts end a little after the time limit, so that the limit is what the caller sees.
+SLACK = 5.0
+
+
+def _hang_up(stream) -> None:
+    """Wake a read that waits for the provider, and tell the provider to stop: closing a connection from
+    another thread does neither. This needs the socket, which the HTTP library may not show: without it
+    the read ends at its own timeout, a few seconds after the time limit."""
+    try:
+        sock = stream.response.extensions["network_stream"].get_extra_info("socket")
+        socket.socket.shutdown(sock, socket.SHUT_RDWR)
+    except Exception:  # noqa: BLE001, S110 - best effort
+        pass
+
+
+class _Reader(threading.Thread):
+    """Asks the provider and reads its answer, while `_complete` waits. A read that hangs cannot be
+    interrupted from inside: only another thread can give up on it at the time limit.
+    reasoning_effort is NVIDIA's extension and stream_options is not known everywhere: a provider that
+    rejects one, or answers 400 without saying why, is asked again without it. A request that fails on
+    the connection, or with a status worth a second try, is sent once more."""
+
+    def __init__(self, client, settings: config.Settings, system: str, prompt: str, effort: str,
+                 deadline: float) -> None:
+        super().__init__(name="nemotron-provider", daemon=True)
+        self.client, self.settings, self.deadline = client, settings, deadline
+        self.messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
+        self.optional = {"extra_body": {"reasoning_effort": effort},
+                         "stream_options": {"include_usage": True}}
+        self.stopped = threading.Event()
+        self.stream = None
+        self.result = None
+        self.error: BaseException | None = None
+
+    def run(self) -> None:
+        try:
+            self.result = self._read()
+        except BaseException as e:  # noqa: BLE001 - handed to the calling thread, which raises it
+            self.error = e
+
+    def stop(self) -> None:
+        """Called by the waiting thread when it leaves, whatever the reason."""
+        self.stopped.set()
+        if self.is_alive() and self.stream is not None:
+            _hang_up(self.stream)
+            self.join(0.5)  # woken, the reader closes its stream before the client is closed
+
+    def _open(self):
+        from openai import APIConnectionError, APIStatusError, BadRequestError, Timeout
+
+        retried = False
+        while True:
+            left = max(self.deadline - time.monotonic(), 0.0) + SLACK
+            try:
+                return self.client.chat.completions.create(
+                    model=self.settings.model, stream=True, messages=self.messages, **self.optional,
+                    timeout=Timeout(left, connect=min(CONNECT_TIMEOUT, left)))
+            except BadRequestError as e:
+                why = str(e).lower()
+                words = (("extra_body", "reasoning"), ("stream_options", "stream_options"))
+                rejected = [k for k, word in words if k in self.optional and (word in why or not e.body)]
+                if not rejected:
+                    raise
+                for k in rejected:
+                    del self.optional[k]
+            except (APIConnectionError, APIStatusError) as e:
+                status = getattr(e, "status_code", None)
+                worth_it = status is None or status in (408, 409, 429) or status >= 500
+                if retried or not worth_it or self.stopped.wait(_retry_pause(e)):
+                    raise
+                retried = True
+
+    def _read(self):
+        stream = self.stream = self._open()
+        parts, finish, usage, answered = [], None, None, False
+        with stream:  # leaving it closes the connection: a call that was left stops costing the provider
+            for chunk in stream:
+                if self.stopped.is_set():
+                    return None
+                usage = chunk.usage or usage
+                if chunk.choices:
+                    answered = True
+                    choice = chunk.choices[0]
+                    parts.append((choice.delta and choice.delta.content) or "")
+                    finish = choice.finish_reason or finish
+        if answered and not finish:
+            raise IncompleteAnswer("the connection closed before the end of the answer; nothing was kept")
+        message = SimpleNamespace(content="".join(parts))
+        choices = [SimpleNamespace(message=message, finish_reason=finish)] if answered else []
+        return SimpleNamespace(choices=choices, usage=usage)
+
+
+def _retry_pause(error: Exception) -> float:
+    """What the provider asks for in Retry-After, when it is a small number of seconds."""
+    try:
+        asked = float(error.response.headers.get("retry-after", ""))  # type: ignore[attr-defined]
+    except (AttributeError, ValueError):
+        return RETRY_PAUSE
+    return asked if 0 < asked <= 60 else RETRY_PAUSE
+
+
 def _complete(settings: config.Settings, key: str, system: str, prompt: str, effort: str):
     """One chat completion, streamed: while the model thinks, a connection that carries nothing for
     minutes gets cut on the way (seen at 340 s, three times in a row with the client's retries).
-    reasoning_effort is NVIDIA's extension and stream_options is not known everywhere: a provider that
-    rejects one, or answers 400 without saying why, is asked again without it."""
-    from openai import BadRequestError, OpenAI, Timeout
+    The whole call, its retry included, ends at the time limit, even when the provider has gone silent:
+    this thread only waits for the reader, and asks meanwhile whether the call was cancelled."""
+    from openai import OpenAI
 
     deadline = time.monotonic() + settings.timeout
-    client = OpenAI(base_url=settings.base_url, api_key=key, max_retries=1,
-                    timeout=Timeout(settings.timeout, connect=min(30.0, settings.timeout)))
-    optional = {"extra_body": {"reasoning_effort": effort}, "stream_options": {"include_usage": True}}
-    while True:
-        try:
-            stream = client.chat.completions.create(
-                model=settings.model, stream=True, **optional,
-                messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}])
-            break
-        except BadRequestError as e:
-            why = str(e).lower()
-            rejected = [k for k, word in (("extra_body", "reasoning"), ("stream_options", "stream_options"))
-                        if k in optional and (word in why or not e.body)]
-            if not rejected:
-                raise
-            for k in rejected:
-                del optional[k]
-
-    parts, finish, usage, answered = [], None, None, False
-    with stream:  # leaving it closes the connection: a cancelled call stops costing the provider
-        for chunk in stream:
+    client = OpenAI(base_url=settings.base_url, api_key=key, max_retries=0)
+    reader = _Reader(client, settings, system, prompt, effort, deadline)
+    try:
+        reader.start()
+        while reader.is_alive():
             cancel.check()
-            usage = chunk.usage or usage
-            if chunk.choices:
-                answered = True
-                choice = chunk.choices[0]
-                parts.append((choice.delta and choice.delta.content) or "")
-                finish = choice.finish_reason or finish
             if time.monotonic() > deadline:
                 raise TimeoutError(f"no complete answer in {settings.timeout:.0f} s (NEMOTRON_MCP_TIMEOUT)")
-    if answered and not finish:
-        raise IncompleteAnswer("the connection closed before the end of the answer; nothing was kept")
-    message = SimpleNamespace(content="".join(parts))
-    choices = [SimpleNamespace(message=message, finish_reason=finish)] if answered else []
-    return SimpleNamespace(choices=choices, usage=usage)
+            reader.join(0.05)
+    finally:
+        reader.stop()
+        client.close()
+    if reader.error is not None:
+        raise reader.error
+    return reader.result
 
 
 def _api_error(e: Exception) -> str:
