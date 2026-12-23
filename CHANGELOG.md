@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Changed
+- Walking a large folder is several times faster (about 15 s down to 3 s for 5,000 small files on the test machine): the list of blocked folders is worked out once per call, no longer for every file and folder, and each path is resolved once. Which files are sent does not change.
 - The tool description says near its start that `output_path` and `edit_path` write to disk, for hosts and directories that show or check only the beginning.
 - The Claude Desktop extension lists the project's own privacy policy (`PRIVACY.md`) before NVIDIA's.
 

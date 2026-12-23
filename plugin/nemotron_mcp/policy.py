@@ -186,24 +186,44 @@ def _in_blocked_glob(path: PurePath, home: PurePath) -> bool:
     return False
 
 
-def blocked(path: PurePath, extra: Iterable[Path] = ()) -> bool:
-    """True if this file (already resolved) must never be sent to an external API."""
-    name = path.name.lower()
+def _blocked_name(name: str) -> bool:
     if SECRET_NAME_RE.fullmatch(name) and not name.endswith(TEMPLATE_SUFFIXES):
         return True
     if name in BLOCKED_NAMES or name.endswith(BLOCKED_SUFFIXES) or SSH_KEY_RE.fullmatch(name):
         return True
     # Terraform state holds secrets in clear text, dated backups included (terraform.tfstate.2026-10-28).
-    if ".tfstate" in name:
-        return True
-    path = canonical(path)
-    dirs: list[PurePath] = [canonical(d) for d in blocked_dirs(extra)]
-    for home in homes(path):
-        if any(path == home / f for f in BLOCKED_HOME_FILES) or _in_blocked_glob(path, home):
+    return ".tfstate" in name
+
+
+class Blocklist:
+    """`blocked()` for many paths: the blocked folders are worked out once, not for each path. Build one
+    per call and never keep it: the home folder and the environment change between calls."""
+
+    def __init__(self, extra: Iterable[Path] = ()) -> None:
+        self.home = _home()
+        self.dirs: frozenset[PurePath] = frozenset(canonical(d) for d in blocked_dirs(extra))
+
+    def __call__(self, path: PurePath) -> bool:
+        if _blocked_name(path.name.lower()):
             return True
-        if home != _home():
-            dirs += _other_home_dirs(home)
-    return any(path == d or d in path.parents for d in dirs)
+        path = canonical(path)
+        dirs = self.dirs
+        parents = frozenset(path.parents)
+        for home in (self.home, wsl_home(path), windows_home(path)):
+            if home is None:
+                continue
+            if any(path == home / f for f in BLOCKED_HOME_FILES):
+                return True
+            if home in parents and _in_blocked_glob(path, home):
+                return True
+            if home != self.home:
+                dirs = dirs.union(_other_home_dirs(home))
+        return path in dirs or not dirs.isdisjoint(parents)
+
+
+def blocked(path: PurePath, extra: Iterable[Path] = ()) -> bool:
+    """True if this file (already resolved) must never be sent to an external API."""
+    return Blocklist(extra)(path)
 
 
 def find_secret(text: str) -> tuple[int, str] | None:
