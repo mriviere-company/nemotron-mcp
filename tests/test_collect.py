@@ -157,3 +157,24 @@ def test_file_refused_for_a_secret_gets_no_encoding_note(isolated_home):
     f.write_text("token: ghp_" + RANDOM[:36] + "\n", encoding="utf-16")
     out = collect([str(f)], numbered=False, max_chars=1_000_000)
     assert not any("UTF-8" in n for n in out.notes)
+
+
+@pytest.mark.parametrize("paths", [
+    ["{root}/src", "{root}/src/a.py"],
+    ["{root}/src/a.py", "{root}/src"],
+    ["{root}/src/*.py", "{root}/**/a.py"],
+    ["{root}/src/a.py", "{root}/src/../src/a.py", "{root}/src/b.py"],
+])
+def test_file_reached_twice_is_sent_once(isolated_home, paths):
+    root = make_project(isolated_home / "project")
+    out = collect([p.format(root=root) for p in paths], numbered=True, max_chars=1_000_000)
+    assert out.text.count("1\tprint('a')") == 1 and out.text.count("--- FILE:") == 2
+    assert out.raw_chars == len("print('a')\n") + len("x = 1\ny = 2\n")
+    assert out.notes == ["2 file(s), 0k characters"]
+
+
+def test_file_reached_twice_counts_once_against_the_budget(isolated_home):
+    root = make_project(isolated_home / "project")
+    a = str(root / "src" / "a.py")
+    out = collect([a, a, a], numbered=False, max_chars=15)
+    assert out.text.count("--- FILE:") == 1 and not any("budget" in n for n in out.notes)

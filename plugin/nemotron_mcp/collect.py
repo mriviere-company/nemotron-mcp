@@ -137,6 +137,7 @@ def collect(file_paths: list[str] | None, numbered: bool, max_chars: int,
     skipped: dict[str, int] = {}
     secrets: list[str] = []
     not_utf8: list[str] = []
+    seen: set[Path] = set()  # a file named twice, or named and found in a folder, is sent once
     sent = size = over_budget = 0
     for raw in file_paths or []:
         p = Path(raw).expanduser()
@@ -151,6 +152,10 @@ def collect(file_paths: list[str] | None, numbered: bool, max_chars: int,
         else:
             paths = [p]
         for path in paths:
+            real = path.resolve()
+            if real in seen:
+                continue
+            seen.add(real)
             try:
                 text, utf8 = _read(path)
             except OSError as e:
@@ -168,7 +173,7 @@ def collect(file_paths: list[str] | None, numbered: bool, max_chars: int,
                 secrets.append(f"{path}:{found[0]} ({found[1]})")
                 continue
             chunks.append(f"\n--- FILE: {path} ---\n{body}\n")
-            out.lines[path.resolve()] = lines
+            out.lines[real] = lines
             size += len(body)
             out.raw_chars += len(text)
             sent += 1

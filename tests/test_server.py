@@ -172,3 +172,11 @@ def test_output_path_on_a_file_that_is_not_utf8_costs_no_provider_call(project, 
     assert fake.prompts == [] and (project / "legacy.py").read_bytes() == LATIN
     log = (isolated_home / ".local/state/nemotron-mcp/calls.jsonl").read_text(encoding="utf-8")
     assert json.loads(log)["error"] == "not_utf8"
+
+
+def test_edit_target_also_found_in_a_folder_is_sent_once(project, monkeypatch):
+    fake = install(monkeypatch, "<<<<<<< SEARCH\n\nx = 1\n=======\n\nx = 3\n>>>>>>> REPLACE\n")
+    out = server.delegate_to_nemotron("Set x to 3", [str(project)], "high", edit_path=str(project / "app.py"))
+    assert out.startswith("Applied:"), out
+    prompt = fake.prompts[0][1]
+    assert prompt.count(f"--- FILE: {project / 'app.py'} ---") == 1 and prompt.count("x = 1") == 1
