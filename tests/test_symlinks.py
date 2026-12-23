@@ -74,12 +74,12 @@ def test_failed_edit_answer_replaces_a_link(work, victim):
 
 def test_shrunk_proposal_replaces_a_link(work, victim, settings):
     target = work / "a.txt"
-    target.write_text("a\n" * 10, encoding="utf-8")
+    target.write_bytes(b"a\n" * 10)  # as bytes: on Windows write_text would give it \r\n, kept in the proposal
     side = work / "a.txt.nemotron"
     plant(side, victim)
     out = writeback.write_output(str(target), "a\n", False, {}, settings)
     assert out.startswith("NOT REPLACED") and victim.read_text(encoding="utf-8") == VICTIM
-    assert is_plain_file_holding(side, "a\n") and target.read_text(encoding="utf-8") == "a\n" * 10
+    assert is_plain_file_holding(side, "a\n") and target.read_bytes() == b"a\n" * 10
 
 
 def test_a_link_does_not_lend_its_mode_to_the_side_file(work, victim):
