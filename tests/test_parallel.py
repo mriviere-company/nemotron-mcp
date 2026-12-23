@@ -80,3 +80,42 @@ def test_overflow_files_never_collide(monkeypatch):
     for t in threads:
         t.join()
     assert len({p for _, p in paths}) == 30 and all(p.read_text(encoding="utf-8") == str(i) for i, p in paths)
+
+
+def test_replace_waits_for_a_file_held_open(tmp_path, monkeypatch):
+    """Seen on Windows CI: the next call in the queue looks the path up (`resolve` opens the file for an
+    instant) while the call before it replaces the file, and Windows refuses with WinError 5."""
+    target = tmp_path / "work" / "n.txt"
+    target.parent.mkdir()
+    target.write_text("n = 0\n", encoding="utf-8")
+    real, refusals = writeback.os.replace, []
+
+    def held_twice(src, dst):
+        if len(refusals) < 2:
+            refusals.append(dst)
+            raise PermissionError(13, "Access is denied", str(dst))
+        real(src, dst)
+
+    monkeypatch.setattr(writeback.os, "replace", held_twice)
+    monkeypatch.setattr(writeback, "REPLACE_TRIES", 5)
+    writeback._replace_atomically(target, "n = 1\n")
+    assert len(refusals) == 2 and target.read_text(encoding="utf-8") == "n = 1\n"
+    assert [p.name for p in target.parent.iterdir()] == ["n.txt"]
+
+
+def test_replace_that_stays_refused_leaves_nothing_behind(tmp_path, monkeypatch):
+    target = tmp_path / "work" / "n.txt"
+    target.parent.mkdir()
+    target.write_text("n = 0\n", encoding="utf-8")
+    tries = []
+
+    def always_held(src, dst):
+        tries.append(dst)
+        raise PermissionError(13, "Access is denied", str(dst))
+
+    monkeypatch.setattr(writeback.os, "replace", always_held)
+    monkeypatch.setattr(writeback, "REPLACE_TRIES", 3)
+    with pytest.raises(PermissionError):
+        writeback._replace_atomically(target, "n = 1\n")
+    assert len(tries) == 3 and target.read_text(encoding="utf-8") == "n = 0\n"
+    assert [p.name for p in target.parent.iterdir()] == ["n.txt"]
