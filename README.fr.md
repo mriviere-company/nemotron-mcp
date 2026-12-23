@@ -148,8 +148,8 @@ Tous les réglages sont des variables d'environnement. Passez-les avec `claude m
 | `NEMOTRON_MCP_WRITE_ROOTS` | dossier personnel et dossier temporaire | Où les écritures sont autorisées (séparés par `:`). |
 | `NEMOTRON_MCP_BLOCKED_PATHS` | aucun | Dossiers ou fichiers supplémentaires, jamais envoyés (séparés par `:`). Le plugin ajoute les siens par `CLAUDE_PLUGIN_OPTION_BLOCKED_PATHS`. |
 | `NEMOTRON_MCP_MAX_INPUT_CHARS` | `2500000` | Caractères de fichiers envoyés par appel (≈ 700 k tokens). Baissez-le pour des modèles plus petits. |
-| `NEMOTRON_MCP_MAX_RETURN_CHARS` | `12000` | Les réponses plus longues vont dans un fichier de `~/.cache/nemotron-mcp`. |
-| `NEMOTRON_MCP_TIMEOUT` | `900` | Secondes avant qu'un appel n'abandonne. |
+| `NEMOTRON_MCP_MAX_RETURN_CHARS` | `12000` | Les réponses plus longues vont dans un fichier de `~/.cache/nemotron-mcp`. Ses fichiers `answer-*.md` de plus de 30 jours sont supprimés quand un nouveau est enregistré. |
+| `NEMOTRON_MCP_TIMEOUT` | `900` | Secondes avant qu'un appel n'abandonne, nouvel essai compris. |
 | `NEMOTRON_MCP_LOG` | `~/.local/state/nemotron-mcp/calls.jsonl` | `off` pour désactiver. |
 | `NEMOTRON_MCP_READ_LINE_LIMIT` | `400` | Seuil du hook de lecture. |
 

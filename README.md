@@ -148,8 +148,8 @@ All settings are environment variables. Pass them with `claude mcp add -e NAME=v
 | `NEMOTRON_MCP_WRITE_ROOTS` | home and temp folders | Where writes are allowed (separated by `:`). |
 | `NEMOTRON_MCP_BLOCKED_PATHS` | none | More folders or files never sent (separated by `:`). The plugin adds its own through `CLAUDE_PLUGIN_OPTION_BLOCKED_PATHS`. |
 | `NEMOTRON_MCP_MAX_INPUT_CHARS` | `2500000` | Characters of files sent per call (≈ 700k tokens). Lower it for smaller models. |
-| `NEMOTRON_MCP_MAX_RETURN_CHARS` | `12000` | Longer answers go to a file in `~/.cache/nemotron-mcp`. |
-| `NEMOTRON_MCP_TIMEOUT` | `900` | Seconds before a call gives up. |
+| `NEMOTRON_MCP_MAX_RETURN_CHARS` | `12000` | Longer answers go to a file in `~/.cache/nemotron-mcp`. Its `answer-*.md` files older than 30 days are deleted when a new one is saved. |
+| `NEMOTRON_MCP_TIMEOUT` | `900` | Seconds before a call gives up, its retry included. |
 | `NEMOTRON_MCP_LOG` | `~/.local/state/nemotron-mcp/calls.jsonl` | `off` to disable. |
 | `NEMOTRON_MCP_READ_LINE_LIMIT` | `400` | Threshold of the read hook. |
 

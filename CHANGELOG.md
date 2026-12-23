@@ -5,6 +5,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Changed
+- Saving an answer to the overflow folder (`~/.cache/nemotron-mcp`) also deletes the `answer-*.md` files there that are more than 30 days old. Nothing else in the folder is touched.
+- CI also runs the tests on Python 3.14.
 - Walking a large folder is several times faster (about 15 s down to 3 s for 5,000 small files on the test machine): the list of blocked folders is worked out once per call, no longer for every file and folder, and each path is resolved once. Which files are sent does not change.
 - The tool description says near its start that `output_path` and `edit_path` write to disk, for hosts and directories that show or check only the beginning.
 - The Claude Desktop extension lists the project's own privacy policy (`PRIVACY.md`) before NVIDIA's.
@@ -13,6 +15,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A write no longer goes through a symbolic link planted in the project. A repository that shipped `.<name>.nemotron-tmp` or `<file>.nemotron` as a link could have the text written to the link's target, outside the write roots, and the temporary-file case then replaced the edited file with that link. The temporary file now has a random name and is created exclusively, and `<file>.nemotron` is written the same way: a link there is replaced by a regular file, never followed.
 
 ### Fixed
+- `NEMOTRON_MCP_TIMEOUT`, `NEMOTRON_MCP_MAX_INPUT_CHARS`, `NEMOTRON_MCP_MAX_RETURN_CHARS` and `NEMOTRON_MCP_READ_LINE_LIMIT` set to zero, a negative number, `nan` or `inf` fall back to their default, as a value that is not a number already did. A zero made every call time out or refuse every file.
+- The call log is created readable by its owner only, instead of being restricted just after its first line was written.
 - A call now ends at `NEMOTRON_MCP_TIMEOUT`, its retry included. The limit was only checked when a chunk arrived: a provider that sent one chunk and went silent held the call, and the file's turn, for up to twice the limit, and a retry before the first byte could add as much again. Such a call now ends with `no complete answer in N s`, and the connection is closed. A cancelled call is also noticed while the provider is silent, not only at the next chunk.
 - The provider client is closed when a call ends, cancelled or not, instead of being left to the garbage collector.
 - A file reached twice is sent once: a folder and a file inside it, two globs that overlap, or `edit_path` with its folder in `file_paths`. It used to be sent, and counted against the input budget, each time.

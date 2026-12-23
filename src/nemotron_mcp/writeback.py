@@ -35,6 +35,7 @@ HASH_COMMENT_SUFFIXES = {".py", ".sh", ".bash", ".zsh", ".yml", ".yaml", ".toml"
 SLASH_COMMENT_RE = re.compile(r"^\s*(//|/\*|\*)")
 HASH_COMMENT_RE = re.compile(r"^\s*#(?!!)")
 SIDE_SUFFIX = ".nemotron"
+OVERFLOW_DAYS = 30  # answers saved to the overflow folder are deleted after that long
 
 
 def save_overflow(text: str, settings: Settings) -> Path:
@@ -47,7 +48,26 @@ def save_overflow(text: str, settings: Settings) -> Path:
                                 dir=settings.overflow_dir)
     with open(fd, "w", encoding="utf-8") as f:
         f.write(text)
+    _forget_old_answers(settings.overflow_dir)
     return Path(name)
+
+
+def _forget_old_answers(folder: Path) -> None:
+    """Delete the answer-*.md files saved here more than OVERFLOW_DAYS ago, and nothing else: no other
+    name, no folder, no link. Housekeeping never fails the call."""
+    limit = time.time() - OVERFLOW_DAYS * 86_400
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                try:
+                    if (entry.name.startswith("answer-") and entry.name.endswith(".md")
+                            and entry.is_file(follow_symlinks=False)
+                            and entry.stat(follow_symlinks=False).st_mtime < limit):
+                        os.unlink(entry.path)
+                except OSError:
+                    continue
+    except OSError:
+        pass
 
 
 def strip_fences(text: str) -> str:

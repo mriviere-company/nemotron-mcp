@@ -103,11 +103,10 @@ def _log(entry: dict, settings: config.Settings) -> None:
     try:
         with _guard:
             settings.log_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            new = not settings.log_file.exists()
-            with settings.log_file.open("a", encoding="utf-8") as f:
+            # Created private from its first byte; an existing log keeps its mode, and all its lines.
+            fd = os.open(settings.log_file, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as f:
                 f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-            if new:
-                settings.log_file.chmod(0o600)
     except OSError:
         pass
 

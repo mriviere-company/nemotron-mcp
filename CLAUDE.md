@@ -10,7 +10,7 @@ An MCP server with a single tool, `delegate_to_nemotron`: Claude passes file pat
 uv sync                                   # Python 3.10+
 uv run pytest
 uv run pytest tests/test_policy.py::test_writes_stay_inside_roots
-uv run ruff check src tests               # lint; CI runs both on Linux and macOS, Python 3.10–3.13
+uv run ruff check src tests               # lint; CI runs both on Linux and macOS, Python 3.10–3.14
 uv run nemotron-mcp check                 # effective settings, and whether an API key is found
 uv run python scripts/build_mcpb.py       # Claude Desktop extension → dist/*.mcpb (needs Node for npx)
 python3 scripts/smoke_mcpb.py dist/*.mcpb # start the built extension, list its tools

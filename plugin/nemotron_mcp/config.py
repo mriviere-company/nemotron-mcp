@@ -6,11 +6,15 @@ Settings are read on each call (not cached at import), so tests and long-running
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeVar
+
+_N = TypeVar("_N", int, float)
 
 DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
 DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1"
@@ -45,11 +49,14 @@ def _paths(value: str) -> tuple[Path, ...]:
     return tuple(out)
 
 
-def _int(name: str, default: int) -> int:
+def _number(name: str, default: _N) -> _N:
+    """A positive, finite number of the default's type; anything else (zero, negative, nan, inf, not a
+    number) is the default: a zero timeout or budget would refuse every call."""
     try:
-        return int(os.environ.get(name, default))
-    except ValueError:
+        value = type(default)(os.environ.get(name, "").strip() or default)
+    except (ValueError, OverflowError):
         return default
+    return value if 0 < value < math.inf else default
 
 
 def _default_write_roots() -> tuple[Path, ...]:
@@ -84,22 +91,18 @@ def load() -> Settings:
     extra = _paths(env.get("NEMOTRON_MCP_BLOCKED_PATHS", "")) + _paths(env.get(PLUGIN_BLOCKED_VAR, ""))
     if config_dir().resolve() not in key_file.resolve().parents:  # a key file elsewhere is never sent either
         extra += (key_file.resolve(),)
-    try:
-        timeout = float(env.get("NEMOTRON_MCP_TIMEOUT", "900"))
-    except ValueError:
-        timeout = 900.0
     return Settings(
         model=env.get("NEMOTRON_MCP_MODEL", "").strip() or DEFAULT_MODEL,
         base_url=env.get("NEMOTRON_MCP_BASE_URL", "").strip() or DEFAULT_BASE_URL,
         key_file=key_file,
         log_file=None if log.lower() in OFF else Path(log).expanduser(),
         overflow_dir=_xdg("XDG_CACHE_HOME", ".cache") / "nemotron-mcp",
-        timeout=timeout,
-        max_input_chars=_int("NEMOTRON_MCP_MAX_INPUT_CHARS", 2_500_000),
-        max_return_chars=_int("NEMOTRON_MCP_MAX_RETURN_CHARS", 12_000),
+        timeout=_number("NEMOTRON_MCP_TIMEOUT", 900.0),
+        max_input_chars=_number("NEMOTRON_MCP_MAX_INPUT_CHARS", 2_500_000),
+        max_return_chars=_number("NEMOTRON_MCP_MAX_RETURN_CHARS", 12_000),
         extra_blocked=extra,
         write_roots=_paths(roots) if roots.strip() else _default_write_roots(),
-        read_line_limit=_int("NEMOTRON_MCP_READ_LINE_LIMIT", 400),
+        read_line_limit=_number("NEMOTRON_MCP_READ_LINE_LIMIT", 400),
         wsl_write_roots=not roots.strip(),
     )
 
