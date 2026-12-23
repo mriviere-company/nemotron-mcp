@@ -188,14 +188,20 @@ def run(task: str, file_paths: list[str] | None, effort: str, output_path: str |
         if target is None:
             entry["error"] = "blocked_output"
             return refusal
+        if refusal := writeback.utf8_refusal(target):
+            entry["error"] = "not_utf8"
+            return refusal
         # The file to edit is always sent, even when missing from file_paths.
         file_paths = list(file_paths or [])
         if not any(Path(f).expanduser().resolve() == target for f in file_paths):
             file_paths.insert(0, str(target))
     if output_path:
-        refusal = writeback.output_target(output_path, settings)[1]
-        if refusal:
+        written, refusal = writeback.output_target(output_path, settings)
+        if written is None:
             entry["error"] = "blocked_output"
+            return refusal
+        if refusal := writeback.utf8_refusal(written):
+            entry["error"] = "not_utf8"
             return refusal
 
     files = collect(file_paths, numbered=not (output_path or edit_path),
@@ -336,7 +342,7 @@ async def _delegate(
     - edit_path: edits an EXISTING file through SEARCH/REPLACE blocks anchored on its text, applied by the
       server, all or nothing (the file is always sent, unnumbered). Prefer it to output_path for a large
       file. On failure nothing is written, the message says which block, and the answer is in
-      <file>.nemotron. Not together with output_path.
+      <file>.nemotron. Not together with output_path. Both refuse an existing file that is not UTF-8.
     - quote: for an answer, adds the real text of each path:start-end it cites, read from the files, so
       you need no Read to see it. Ask for few, precise locations. No effect with output_path or edit_path.
     - After writing, in both modes: JS/TS (through Node), Python and JSON syntax is checked; a syntax

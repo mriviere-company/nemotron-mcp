@@ -140,3 +140,35 @@ def test_quotes_leave_the_answer_within_its_limit(project, monkeypatch):
     monkeypatch.setenv("NEMOTRON_MCP_MAX_RETURN_CHARS", "1000")
     out = server.delegate_to_nemotron("Where?", [str(project)], "none", quote=True)
     assert "truncated" in out and "[not quoted, no room left: app.py:2-4]" in out and len(out) < 1500
+
+
+LATIN = "# Café\nprix = 'élevé'\n".encode("cp1252")
+
+
+def test_answer_mode_says_which_files_are_not_utf8(project, monkeypatch):
+    fake = install(monkeypatch, "ok")
+    (project / "legacy.py").write_bytes(LATIN)
+    out = server.delegate_to_nemotron("Summarize", [str(project / "legacy.py"), str(project / "app.py")], "none")
+    assert "prix = 'lev'" in fake.prompts[0][1]  # sent as before
+    assert f"1 file(s) not valid UTF-8, sent without the bytes that are not: {project / 'legacy.py'}" in out
+
+
+def test_edit_path_on_a_file_that_is_not_utf8_costs_no_provider_call(project, monkeypatch, isolated_home):
+    fake = install(monkeypatch, "<<<<<<< SEARCH\nprix\n=======\nprice\n>>>>>>> REPLACE\n")
+    (project / "legacy.py").write_bytes(LATIN)
+    out = server.delegate_to_nemotron("Rename", None, "high", edit_path=str(project / "legacy.py"))
+    assert out.startswith("REFUSED:") and "not valid UTF-8" in out and "yourself" in out and len(out) < 250
+    assert fake.prompts == [] and (project / "legacy.py").read_bytes() == LATIN
+    log = (isolated_home / ".local/state/nemotron-mcp/calls.jsonl").read_text(encoding="utf-8")
+    assert json.loads(log)["error"] == "not_utf8"
+
+
+def test_output_path_on_a_file_that_is_not_utf8_costs_no_provider_call(project, monkeypatch, isolated_home):
+    fake = install(monkeypatch, "# Café\nprice = 'élevé'\n")
+    (project / "legacy.py").write_bytes(LATIN)
+    out = server.delegate_to_nemotron("Rename", [str(project / "legacy.py")], "high",
+                                      output_path=str(project / "legacy.py"))
+    assert out.startswith("REFUSED:") and "not valid UTF-8" in out and "yourself" in out
+    assert fake.prompts == [] and (project / "legacy.py").read_bytes() == LATIN
+    log = (isolated_home / ".local/state/nemotron-mcp/calls.jsonl").read_text(encoding="utf-8")
+    assert json.loads(log)["error"] == "not_utf8"

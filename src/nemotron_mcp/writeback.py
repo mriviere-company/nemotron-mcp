@@ -195,9 +195,9 @@ def comment_notes(old: str, new: str, suffix: str) -> list[str]:
 
 # --- Writing ----------------------------------------------------------------------------------------
 
-def _read(path: Path, errors: str = "strict") -> tuple[str, str]:
+def _read(path: Path) -> tuple[str, str]:
     """(text with \\n line endings, text as it is on disk)"""
-    with path.open(encoding="utf-8", errors=errors, newline="") as f:
+    with path.open(encoding="utf-8", newline="") as f:
         raw = f.read()
     return re.sub(r"\r\n?", "\n", raw), raw
 
@@ -276,6 +276,18 @@ def _replace_atomically(target: Path, text: str) -> None:
         raise
 
 
+def utf8_refusal(target: Path) -> str:
+    """Why an existing `target` cannot be rewritten: read as UTF-8 it would lose characters, and be
+    written back in another encoding. Empty when it is valid UTF-8, missing or unreadable."""
+    try:
+        target.read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        return f"REFUSED: {target} is not valid UTF-8 and would be damaged; edit it yourself."
+    except OSError:
+        pass
+    return ""
+
+
 def _refused(target: Path) -> str:
     return (f"REFUSED: writing is not allowed here ({target}). Allowed: inside the write roots "
             "(NEMOTRON_MCP_WRITE_ROOTS), never a sensitive file, a .git folder or a hidden folder at the top "
@@ -305,7 +317,10 @@ def write_output(output_path: str, content: str, cut: bool, entry: dict, setting
     text = strip_fences(content)
     if not text.endswith("\n"):
         text += "\n"
-    old, raw = _read(target, "ignore") if target.exists() else (None, "")
+    if refusal := utf8_refusal(target):
+        entry["error"] = "not_utf8"
+        return refusal
+    old, raw = _read(target) if target.exists() else (None, "")
     notes: list[str] = []
     if old is not None:
         text = text.replace("\r\n", "\n")
@@ -350,6 +365,9 @@ def write_edits(target: Path, content: str, cut: bool, entry: dict) -> str:
     """Apply the answer's blocks to `target`, all or nothing. On failure the file is untouched and the
     answer goes to <file>.nemotron, to fix the anchor or retry with the error message."""
     side = target.with_name(target.name + SIDE_SUFFIX)
+    if refusal := utf8_refusal(target):
+        entry["error"] = "not_utf8"
+        return refusal
     if cut or not content.strip():
         entry["error"] = "cut" if cut else "empty"
         if content.strip():

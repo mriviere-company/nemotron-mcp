@@ -96,7 +96,7 @@ What to know:
 What the server checks for you:
 
 - **Citations.** Each `path:line` in an answer is checked against the files sent. Invented paths, files that exist but were not sent, lines past the end of a file, functions attributed to the wrong file and `npm`/`pnpm`/`yarn`/`bun` scripts missing from `package.json` are listed under the answer.
-- **Writes.** A truncated or empty answer is never written. A whole-file answer that would shrink a file by more than 40 % goes to `<file>.nemotron` instead. Edit blocks apply all or nothing, and they still match when the model retyped curly quotes or shifted the indentation.
+- **Writes.** A truncated or empty answer is never written. A whole-file answer that would shrink a file by more than 40 % goes to `<file>.nemotron` instead. Edit blocks apply all or nothing, and they still match when the model retyped curly quotes or shifted the indentation. An existing file that is not valid UTF-8 is refused before the model is called: rewriting it would lose characters. In an answer such a file is still sent, and the answer names it.
 - **After writing.** The syntax is checked: JS/TS through `node --check`, Python, JSON. Removed comments are reported, and a comment header dropped from a whole file is put back.
 
 ## Safety

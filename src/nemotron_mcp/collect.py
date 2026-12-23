@@ -97,6 +97,15 @@ def _skip_reason(f: Path, extra: tuple[Path, ...]) -> str | None:
     return None
 
 
+def _read(path: Path) -> tuple[str, bool]:
+    """(text, whether the file is valid UTF-8). Bytes that are not UTF-8 are left out, and the caller
+    says so."""
+    try:
+        return path.read_text(encoding="utf-8"), True
+    except UnicodeDecodeError:
+        return path.read_text(encoding="utf-8", errors="ignore"), False
+
+
 def expand(p: Path, raw: str, skipped: dict[str, int], extra: tuple[Path, ...]) -> list[Path]:
     """A folder or a glob pattern → text files, without dependencies, binaries or sensitive files."""
     base, regex = p, None
@@ -127,6 +136,7 @@ def collect(file_paths: list[str] | None, numbered: bool, max_chars: int,
     chunks: list[str] = []
     skipped: dict[str, int] = {}
     secrets: list[str] = []
+    not_utf8: list[str] = []
     sent = size = over_budget = 0
     for raw in file_paths or []:
         p = Path(raw).expanduser()
@@ -142,7 +152,7 @@ def collect(file_paths: list[str] | None, numbered: bool, max_chars: int,
             paths = [p]
         for path in paths:
             try:
-                text = path.read_text(encoding="utf-8", errors="ignore")
+                text, utf8 = _read(path)
             except OSError as e:
                 chunks.append(f"\n--- READ ERROR {path}: {e} ---\n")
                 out.notes.append(f"read error: {path}")
@@ -162,12 +172,18 @@ def collect(file_paths: list[str] | None, numbered: bool, max_chars: int,
             size += len(body)
             out.raw_chars += len(text)
             sent += 1
+            if not utf8:
+                not_utf8.append(str(path))
     if skipped:
         out.notes.append("skipped: " + ", ".join(f"{n} {r}" if n else r for r, n in skipped.items()))
     if secrets:
         more = f" and {len(secrets) - MAX_LISTED} more" if len(secrets) > MAX_LISTED else ""
         out.notes.append(f"not sent, contains a secret (read it yourself): "
                          f"{', '.join(secrets[:MAX_LISTED])}{more}")
+    if not_utf8:
+        more = f" and {len(not_utf8) - MAX_LISTED} more" if len(not_utf8) > MAX_LISTED else ""
+        out.notes.append(f"{len(not_utf8)} file(s) not valid UTF-8, sent without the bytes that are not: "
+                         f"{', '.join(not_utf8[:MAX_LISTED])}{more}")
     if over_budget:
         out.notes.append(f"{over_budget} file(s) not sent, {max_chars:,}-character budget reached")
     if file_paths:
