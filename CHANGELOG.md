@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+- The tool description says near its start that `output_path` and `edit_path` write to disk, for hosts and directories that show or check only the beginning.
+- The Claude Desktop extension lists the project's own privacy policy (`PRIVACY.md`) before NVIDIA's.
+
 ### Fixed
 - A call cancelled by the client no longer goes on behind its back. It used to run to its end: the provider was read to the last token and the file was written, or a `<file>.nemotron` proposal or an overflow file left behind. Now nothing is written, the provider connection is closed at the next chunk, and a call that was waiting for its turn on a file never reaches the provider. A write already started still ends whole. The call is logged with the error `cancelled`, which `nemotron-mcp stats` counts as a failure.
 - The answer of a cancelled call no longer stops the server, which took the other calls in progress down with it.

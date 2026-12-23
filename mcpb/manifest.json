@@ -17,7 +17,10 @@
   "support": "https://github.com/mriviere-company/nemotron-mcp/issues",
   "license": "MIT",
   "keywords": ["nemotron", "nvidia", "delegation", "context", "files"],
-  "privacy_policies": ["https://www.nvidia.com/en-us/about-nvidia/privacy-policy/"],
+  "privacy_policies": [
+    "https://github.com/mriviere-company/nemotron-mcp/blob/main/PRIVACY.md",
+    "https://www.nvidia.com/en-us/about-nvidia/privacy-policy/"
+  ],
   "server": {
     "type": "uv",
     "entry_point": "src/nemotron_mcp/__main__.py",

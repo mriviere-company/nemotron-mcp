@@ -109,6 +109,12 @@ def test_release_checkout_drops_the_token():
     assert "persist-credentials: false" in text
 
 
+def test_own_privacy_policy_is_listed(manifest):
+    """Directories look for the extension's own policy, not only the provider's."""
+    own = [u for u in manifest["privacy_policies"] if u.endswith("/nemotron-mcp/blob/main/PRIVACY.md")]
+    assert own and (ROOT / "PRIVACY.md").is_file()
+
+
 def test_registry_entry():
     entry = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
     assert entry["name"] == "io.github.mriviere-company/nemotron-mcp" and len(entry["description"]) <= 100
