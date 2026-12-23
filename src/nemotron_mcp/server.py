@@ -320,7 +320,7 @@ def delegate_to_nemotron(
     return result
 
 
-@mcp.tool(title="Delegate to Nemotron", annotations=ToolAnnotations(
+@mcp.tool(name="delegate_to_nemotron", title="Delegate to Nemotron", annotations=ToolAnnotations(
     title="Delegate to Nemotron", readOnlyHint=False, destructiveHint=True, idempotentHint=False,
     openWorldHint=True))
 @functools.wraps(delegate_to_nemotron)
