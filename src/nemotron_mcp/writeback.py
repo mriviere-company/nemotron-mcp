@@ -13,7 +13,9 @@ import difflib
 import json
 import os
 import re
+import secrets
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -223,14 +225,44 @@ def _restore_endings(text: str, raw: str) -> str:
 REPLACE_TRIES = 20 if os.name == "nt" else 1
 
 
+def _create_new(folder: Path, name: str, mode: int) -> tuple[int, Path]:
+    """Create a temporary file that did not exist, under a name nobody can plant in advance. O_EXCL
+    never opens an existing file and never follows a link."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    for left in reversed(range(10)):
+        tmp = folder / f".{name}.{secrets.token_hex(8)}.nemotron-tmp"
+        try:
+            return os.open(tmp, flags, mode), tmp
+        except FileExistsError:
+            if not left:
+                raise
+    raise AssertionError("unreachable")
+
+
 def _replace_atomically(target: Path, text: str) -> None:
+    """Put `text` at `target`, byte for byte, through a new file moved into place: a link at `target`
+    is replaced, never written through. An existing file keeps its mode; a new one gets the mode of an
+    ordinary create (0666 less the umask, applied by the system)."""
     cancel.check()  # the last moment to give up: from here the write goes to its end
+    data = text.encode("utf-8")
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f".{target.name}.nemotron-tmp")
-    tmp.write_text(text, encoding="utf-8", newline="")
     try:
-        if target.exists():
-            shutil.copymode(target, tmp)
+        found = os.lstat(target)
+    except OSError:
+        found = None
+    keep = stat.S_IMODE(found.st_mode) if found and stat.S_ISREG(found.st_mode) else None
+    # The content of a private file is never readable by others, even for a moment.
+    fd, tmp = _create_new(target.parent, target.name, 0o666 if keep is None else 0o600)
+    try:
+        try:
+            f = os.fdopen(fd, "wb")
+        except BaseException:
+            os.close(fd)
+            raise
+        with f:
+            f.write(data)
+        if keep is not None:
+            os.chmod(tmp, keep)
         for left in reversed(range(REPLACE_TRIES)):
             try:
                 os.replace(tmp, target)
@@ -286,8 +318,7 @@ def write_output(output_path: str, content: str, cut: bool, entry: dict, setting
         old_lines = old.count("\n")
         if old_lines and new_lines < SHRINK_GUARD * old_lines:
             side = target.with_name(target.name + SIDE_SUFFIX)
-            cancel.check()
-            side.write_text(_restore_endings(text, raw), encoding="utf-8", newline="")
+            _replace_atomically(side, _restore_endings(text, raw))
             entry["error"] = "shrink_guard"
             entry["written_chars"] = len(text)
             return (f"NOT REPLACED: {target} would go from {old_lines} to {new_lines} lines "
@@ -322,16 +353,14 @@ def write_edits(target: Path, content: str, cut: bool, entry: dict) -> str:
     if cut or not content.strip():
         entry["error"] = "cut" if cut else "empty"
         if content.strip():
-            cancel.check()
-            side.write_text(content, encoding="utf-8")
+            _replace_atomically(side, content)
         why = "cut by the model output limit" if cut else "empty"
         return f"NOT APPLIED: answer {why}{f'; draft in {side}' if content.strip() else ''}."
     original, raw = _read(target)
     try:
         text, count, notes = edits.apply_edits(original, content)
     except edits.EditError as e:
-        cancel.check()
-        side.write_text(content, encoding="utf-8")
+        _replace_atomically(side, content)
         entry["error"] = "edit_failed"
         return f"NOT APPLIED: {e}. Nothing written; answer in {side}."
     text, syntax = syntax_pass(text, original, target)

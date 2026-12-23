@@ -8,6 +8,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The tool description says near its start that `output_path` and `edit_path` write to disk, for hosts and directories that show or check only the beginning.
 - The Claude Desktop extension lists the project's own privacy policy (`PRIVACY.md`) before NVIDIA's.
 
+### Security
+- A write no longer goes through a symbolic link planted in the project. A repository that shipped `.<name>.nemotron-tmp` or `<file>.nemotron` as a link could have the text written to the link's target, outside the write roots, and the temporary-file case then replaced the edited file with that link. The temporary file now has a random name and is created exclusively, and `<file>.nemotron` is written the same way: a link there is replaced by a regular file, never followed.
+
 ### Fixed
 - Tools that read the source instead of asking the server, such as public directories, now find the tool's real description and typed parameters on the function registered as the tool. They used to find an internal note and no parameters. What a client receives is unchanged.
 - On Windows, a write no longer fails with `PermissionError: [WinError 5]` when something holds the file open for an instant, such as an antivirus or the next call waiting for the same file: the replacement is retried for up to a second. A write that still fails no longer leaves its temporary file behind.
