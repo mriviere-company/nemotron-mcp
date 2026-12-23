@@ -10,7 +10,7 @@ An MCP server with a single tool, `delegate_to_nemotron`: Claude passes file pat
 uv sync                                   # Python 3.10+
 uv run pytest
 uv run pytest tests/test_policy.py::test_writes_stay_inside_roots
-uv run ruff check src tests               # lint; CI runs both on Linux and macOS, Python 3.10–3.13
+uv run ruff check src tests               # lint; CI runs both on Linux and macOS, Python 3.10–3.14
 uv run nemotron-mcp check                 # effective settings, and whether an API key is found
 uv run python scripts/build_mcpb.py       # Claude Desktop extension → dist/*.mcpb (needs Node for npx)
 python3 scripts/smoke_mcpb.py dist/*.mcpb # start the built extension, list its tools
@@ -38,8 +38,9 @@ A call runs `config.load` → `collect.collect` → `_complete` (the only networ
 - **`config.py`, `policy.py` and `hook.py` must stay free of third-party imports**: the `read-hook` command runs on every Claude Code `Read`. For the same reason `cli.py` imports its subcommands lazily.
 - **The read hook fails open**: any error or doubt lets the `Read` through, including for files `blocked()` refuses, since Claude then has to read them itself.
 - **`_complete` streams**: an idle connection is cut after a few minutes of reasoning. A stream that ends without a `finish_reason` is an error, never a short answer.
+- **`_complete` waits, `_Reader` reads**: a read that hangs cannot be interrupted, so the provider is read in a second thread while the calling thread waits for it, up to `NEMOTRON_MCP_TIMEOUT` for the whole call, its one retry included. On leaving it hangs up (`_hang_up`) and closes the client. `cancel.check()` only works in the calling thread: the reader looks at its `stopped` event instead.
 - **Calls run in parallel, each in a worker thread** (`_delegate`): shared state needs a lock. `_turn` makes calls that write the same file take turns, from reading it to writing it.
-- **Cancellation is cooperative** (`cancel.py`): a thread cannot be interrupted, so a call asks `cancel.check()` while it waits for its turn, before the provider call, at each chunk and just before each write. Put one before any new write. `_delegate` must not return an answer for a cancelled request: the MCP layer has already answered it.
+- **Cancellation is cooperative** (`cancel.py`): a thread cannot be interrupted, so a call asks `cancel.check()` while it waits for its turn, before the provider call, every 50 ms while the provider answers and just before each write. Put one before any new write. `_delegate` must not return an answer for a cancelled request: the MCP layer has already answered it.
 - **Settings are loaded on every call**, never cached at import.
 - **Errors are returned as text** to Claude, not raised, and recorded as a short code in `entry["error"]`.
 - **Text is processed with `\n` line endings** and `writeback._restore_endings` puts the file's own back. Write through it, or CRLF files get converted.
@@ -51,7 +52,7 @@ A call runs `config.load` → `collect.collect` → `_complete` (the only networ
 
 - The prompts in `server.py` and their parsers: `MISSING` and the SEARCH/REPLACE markers in `edits.py`, "(not provided)" in `checks.NOT_SENT_RE`.
 - The log fields set through `entry` (`server.py`, `writeback.py`) and those read by `stats.py`.
-- The tool's docstring is what Claude sees as the tool description: update it when behaviour changes.
+- The docstring of `_delegate`, the function under `@mcp.tool`, is what Claude sees as the tool description: update it when behaviour changes. Its parameters are repeated on `delegate_to_nemotron`, the synchronous function the tests call; a test checks that the two match.
 - A new environment variable: `config.load`, the list cleared in `tests/conftest.py`, and the configuration table in both READMEs.
 - The version is in `pyproject.toml`, `src/nemotron_mcp/__init__.py`, `mcpb/manifest.json` and `plugin/.claude-plugin/plugin.json`.
 - `mcpb/manifest.json` (the Claude Desktop extension) names env variables and the tool: `tests/test_manifest.py` checks them against `config.py` and `server.py`.

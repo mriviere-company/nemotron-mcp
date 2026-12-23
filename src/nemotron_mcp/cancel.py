@@ -1,7 +1,7 @@
 """Has the client cancelled this call?
 
 A call runs in a worker thread, and a thread cannot be interrupted: it has to ask. `check` is called where
-stopping is still clean: while waiting for a turn, before the provider call, at each chunk of its answer
+stopping is still clean: while waiting for a turn, before the provider call, while the provider answers
 and just before each write. Past that last check a write goes to its end.
 """
 

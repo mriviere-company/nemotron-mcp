@@ -381,3 +381,15 @@ def test_shrunk_proposal_keeps_crlf(tmp_path: Path, settings: Settings):
     r = writeback.write_output(str(f), "a\n", False, {}, settings)
     assert r.startswith("NOT REPLACED")
     assert (tmp_path / "a.txt.nemotron").read_bytes() == b"a\r\n"
+
+
+def test_direct_writes_refuse_a_file_that_is_not_utf8(tmp_path: Path, settings: Settings):
+    f = tmp_path / "old.txt"
+    f.write_bytes("été\n".encode("cp1252"))
+    entry: dict = {}
+    out = writeback.write_output(str(f), "summer\n", False, entry, settings)
+    assert out.startswith("REFUSED:") and "not valid UTF-8" in out and entry["error"] == "not_utf8"
+    entry = {}
+    out = writeback.write_edits(f, block("t", "summer"), False, entry)
+    assert out.startswith("REFUSED:") and entry["error"] == "not_utf8"
+    assert f.read_bytes() == "été\n".encode("cp1252") and not (tmp_path / "old.txt.nemotron").exists()

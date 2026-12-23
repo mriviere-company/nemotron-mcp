@@ -5,10 +5,23 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Changed
+- Saving an answer to the overflow folder (`~/.cache/nemotron-mcp`) also deletes the `answer-*.md` files there that are more than 30 days old. Nothing else in the folder is touched.
+- CI also runs the tests on Python 3.14.
+- Walking a large folder is several times faster (about 15 s down to 3 s for 5,000 small files on the test machine): the list of blocked folders is worked out once per call, no longer for every file and folder, and each path is resolved once. Which files are sent does not change.
 - The tool description says near its start that `output_path` and `edit_path` write to disk, for hosts and directories that show or check only the beginning.
 - The Claude Desktop extension lists the project's own privacy policy (`PRIVACY.md`) before NVIDIA's.
 
+### Security
+- A write no longer goes through a symbolic link planted in the project. A repository that shipped `.<name>.nemotron-tmp` or `<file>.nemotron` as a link could have the text written to the link's target, outside the write roots, and the temporary-file case then replaced the edited file with that link. The temporary file now has a random name and is created exclusively, and `<file>.nemotron` is written the same way: a link there is replaced by a regular file, never followed.
+
 ### Fixed
+- `NEMOTRON_MCP_TIMEOUT`, `NEMOTRON_MCP_MAX_INPUT_CHARS`, `NEMOTRON_MCP_MAX_RETURN_CHARS` and `NEMOTRON_MCP_READ_LINE_LIMIT` set to zero, a negative number, `nan` or `inf` fall back to their default, as a value that is not a number already did. A zero made every call time out or refuse every file.
+- The call log is created readable by its owner only, instead of being restricted just after its first line was written.
+- A call now ends at `NEMOTRON_MCP_TIMEOUT`, its retry included. The limit was only checked when a chunk arrived: a provider that sent one chunk and went silent held the call, and the file's turn, for up to twice the limit, and a retry before the first byte could add as much again. Such a call now ends with `no complete answer in N s`, and the connection is closed. A cancelled call is also noticed while the provider is silent, not only at the next chunk.
+- The provider client is closed when a call ends, cancelled or not, instead of being left to the garbage collector.
+- A file reached twice is sent once: a folder and a file inside it, two globs that overlap, or `edit_path` with its folder in `file_paths`. It used to be sent, and counted against the input budget, each time.
+- A file that is not valid UTF-8 (Latin-1, Windows-1252…) is no longer damaged or read in silence. `output_path` on such a file rewrote it as UTF-8 with its accented characters missing, and `edit_path` paid for the provider call before failing with a raw `UnicodeDecodeError`. Both are now refused before the call (error `not_utf8` in the log). In an answer the file is still sent without the bytes that are not UTF-8, and a note names it.
+- Tools that read the source instead of asking the server, such as public directories, now find the tool's real description and typed parameters on the function registered as the tool. They used to find an internal note and no parameters. What a client receives is unchanged.
 - On Windows, a write no longer fails with `PermissionError: [WinError 5]` when something holds the file open for an instant, such as an antivirus or the next call waiting for the same file: the replacement is retried for up to a second. A write that still fails no longer leaves its temporary file behind.
 - A call cancelled by the client no longer goes on behind its back. It used to run to its end: the provider was read to the last token and the file was written, or a `<file>.nemotron` proposal or an overflow file left behind. Now nothing is written, the provider connection is closed at the next chunk, and a call that was waiting for its turn on a file never reaches the provider. A write already started still ends whole. The call is logged with the error `cancelled`, which `nemotron-mcp stats` counts as a failure.
 - The answer of a cancelled call no longer stops the server, which took the other calls in progress down with it.

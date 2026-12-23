@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from nemotron_mcp.policy import blocked, find_secret, hidden_home_folder
+from nemotron_mcp.policy import Blocklist, find_secret, hidden_home_folder
 
 # Applied to files found through a folder or a glob. An explicit file path always goes through,
 # unless it is blocked. Hidden folders (.git, .venv, .idea…) are skipped too.
@@ -65,7 +65,7 @@ def glob_regex(pattern: str) -> re.Pattern[str]:
     return re.compile("".join(out))
 
 
-def _walk(base: Path, extra: tuple[Path, ...]) -> Iterator[Path]:
+def _walk(base: Path, blocked: Blocklist) -> Iterator[Path]:
     for root, dirs, files in os.walk(base):
         kept = []
         for d in dirs:
@@ -73,16 +73,16 @@ def _walk(base: Path, extra: tuple[Path, ...]) -> Iterator[Path]:
                 continue
             rp = Path(root, d).resolve()
             # Skip AppData or Library when the walk meets them, not what a walk started inside them finds.
-            if not blocked(rp, extra) and hidden_home_folder(rp) != rp:
+            if not blocked(rp) and hidden_home_folder(rp) != rp:
                 kept.append(d)
         dirs[:] = sorted(kept)
         for name in sorted(files):
             yield Path(root, name)
 
 
-def _skip_reason(f: Path, extra: tuple[Path, ...]) -> str | None:
+def _skip_reason(f: Path, real: Path, blocked: Blocklist) -> str | None:
     name = f.name.lower()
-    if blocked(f.resolve(), extra):
+    if blocked(real):
         return "sensitive"
     if name in {s.lower() for s in SKIP_FILES} or name.endswith(SKIP_SUFFIXES):
         return "generated or binary"
@@ -97,26 +97,37 @@ def _skip_reason(f: Path, extra: tuple[Path, ...]) -> str | None:
     return None
 
 
-def expand(p: Path, raw: str, skipped: dict[str, int], extra: tuple[Path, ...]) -> list[Path]:
-    """A folder or a glob pattern → text files, without dependencies, binaries or sensitive files."""
+def _read(path: Path) -> tuple[str, bool]:
+    """(text, whether the file is valid UTF-8). Bytes that are not UTF-8 are left out, and the caller
+    says so."""
+    try:
+        return path.read_text(encoding="utf-8"), True
+    except UnicodeDecodeError:
+        return path.read_text(encoding="utf-8", errors="ignore"), False
+
+
+def expand(p: Path, raw: str, skipped: dict[str, int], blocked: Blocklist) -> list[tuple[Path, Path]]:
+    """A folder or a glob pattern → text files, without dependencies, binaries or sensitive files, each
+    with its resolved path."""
     base, regex = p, None
     if any(c in raw for c in GLOB_CHARS):
         parts = p.parts
         n = next(i for i, part in enumerate(parts) if any(c in part for c in GLOB_CHARS))
         base = Path(*parts[:n]) if n else Path(".")
         regex = glob_regex("/".join(parts[n:]))
-    found: list[Path] = []
-    for scanned, f in enumerate(_walk(base, extra), 1):
+    found: list[tuple[Path, Path]] = []
+    for scanned, f in enumerate(_walk(base, blocked), 1):
         if scanned > MAX_SCANNED_FILES:
             skipped[f"scan stopped after {MAX_SCANNED_FILES:,} files (narrow the path)"] = 0
             break
         if regex and not regex.fullmatch(f.relative_to(base).as_posix()):
             continue
-        reason = _skip_reason(f, extra)
+        real = f.resolve()
+        reason = _skip_reason(f, real, blocked)
         if reason:
             skipped[reason] = skipped.get(reason, 0) + 1
         else:
-            found.append(f)
+            found.append((f, real))
     return found
 
 
@@ -124,25 +135,31 @@ def collect(file_paths: list[str] | None, numbered: bool, max_chars: int,
             extra: tuple[Path, ...] = ()) -> Collected:
     """Read the requested files. Numbered lines let the model cite path:start-end."""
     out = Collected()
+    blocked = Blocklist(extra)  # once for this call, never kept: HOME and the environment change
     chunks: list[str] = []
     skipped: dict[str, int] = {}
     secrets: list[str] = []
+    not_utf8: list[str] = []
+    seen: set[Path] = set()  # a file named twice, or named and found in a folder, is sent once
     sent = size = over_budget = 0
     for raw in file_paths or []:
         p = Path(raw).expanduser()
         if any(c in raw for c in GLOB_CHARS) or p.is_dir():
-            paths = expand(p, raw, skipped, extra)
+            paths = expand(p, raw, skipped, blocked)
             if not paths:
                 out.notes.append(f"no file kept: {raw}")
-        elif blocked(p.resolve(), extra):
+        elif blocked(real := p.resolve()):
             chunks.append(f"\n--- REFUSED (sensitive file): {raw} ---\n")
             out.notes.append(f"refused (sensitive): {raw}")
             continue
         else:
-            paths = [p]
-        for path in paths:
+            paths = [(p, real)]
+        for path, real in paths:
+            if real in seen:
+                continue
+            seen.add(real)
             try:
-                text = path.read_text(encoding="utf-8", errors="ignore")
+                text, utf8 = _read(path)
             except OSError as e:
                 chunks.append(f"\n--- READ ERROR {path}: {e} ---\n")
                 out.notes.append(f"read error: {path}")
@@ -158,16 +175,22 @@ def collect(file_paths: list[str] | None, numbered: bool, max_chars: int,
                 secrets.append(f"{path}:{found[0]} ({found[1]})")
                 continue
             chunks.append(f"\n--- FILE: {path} ---\n{body}\n")
-            out.lines[path.resolve()] = lines
+            out.lines[real] = lines
             size += len(body)
             out.raw_chars += len(text)
             sent += 1
+            if not utf8:
+                not_utf8.append(str(path))
     if skipped:
         out.notes.append("skipped: " + ", ".join(f"{n} {r}" if n else r for r, n in skipped.items()))
     if secrets:
         more = f" and {len(secrets) - MAX_LISTED} more" if len(secrets) > MAX_LISTED else ""
         out.notes.append(f"not sent, contains a secret (read it yourself): "
                          f"{', '.join(secrets[:MAX_LISTED])}{more}")
+    if not_utf8:
+        more = f" and {len(not_utf8) - MAX_LISTED} more" if len(not_utf8) > MAX_LISTED else ""
+        out.notes.append(f"{len(not_utf8)} file(s) not valid UTF-8, sent without the bytes that are not: "
+                         f"{', '.join(not_utf8[:MAX_LISTED])}{more}")
     if over_budget:
         out.notes.append(f"{over_budget} file(s) not sent, {max_chars:,}-character budget reached")
     if file_paths:

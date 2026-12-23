@@ -131,3 +131,50 @@ def test_walk_inside_a_hidden_home_folder_keeps_subfolders(isolated_home):
                          ("Library/Mobile Documents/proj", "z.py")):
         out = collect([str(isolated_home / folder)], numbered=False, max_chars=1_000_000)
         assert name in out.text, folder
+
+
+def test_files_that_are_not_utf8_are_sent_and_named(isolated_home):
+    root = make_project(isolated_home / "project")
+    for i in range(7):
+        (root / "src" / f"old{i}.txt").write_bytes("été\r\nfin\n".encode("cp1252"))
+    out = collect([str(root / "src")], numbered=False, max_chars=1_000_000)
+    assert "--- FILE: " + str(root / "src" / "old6.txt") + " ---\nt\nfin\n" in out.text
+    note = next(n for n in out.notes if "UTF-8" in n)
+    assert note.startswith("7 file(s) not valid UTF-8") and note.endswith("old4.txt and 2 more")
+    assert "old5.txt" not in note
+
+
+def test_utf8_files_get_no_encoding_note(isolated_home):
+    root = make_project(isolated_home / "project")
+    (root / "src" / "fr.txt").write_text("été\n", encoding="utf-8")
+    out = collect([str(root / "src")], numbered=False, max_chars=1_000_000)
+    assert "été" in out.text and not any("UTF-8" in n for n in out.notes)
+
+
+def test_file_refused_for_a_secret_gets_no_encoding_note(isolated_home):
+    root = make_project(isolated_home / "project")
+    f = root / "notes.txt"
+    f.write_text("token: ghp_" + RANDOM[:36] + "\n", encoding="utf-16")
+    out = collect([str(f)], numbered=False, max_chars=1_000_000)
+    assert not any("UTF-8" in n for n in out.notes)
+
+
+@pytest.mark.parametrize("paths", [
+    ["{root}/src", "{root}/src/a.py"],
+    ["{root}/src/a.py", "{root}/src"],
+    ["{root}/src/*.py", "{root}/**/a.py"],
+    ["{root}/src/a.py", "{root}/src/../src/a.py", "{root}/src/b.py"],
+])
+def test_file_reached_twice_is_sent_once(isolated_home, paths):
+    root = make_project(isolated_home / "project")
+    out = collect([p.format(root=root) for p in paths], numbered=True, max_chars=1_000_000)
+    assert out.text.count("1\tprint('a')") == 1 and out.text.count("--- FILE:") == 2
+    assert out.raw_chars == len("print('a')\n") + len("x = 1\ny = 2\n")
+    assert out.notes == ["2 file(s), 0k characters"]
+
+
+def test_file_reached_twice_counts_once_against_the_budget(isolated_home):
+    root = make_project(isolated_home / "project")
+    a = str(root / "src" / "a.py")
+    out = collect([a, a, a], numbered=False, max_chars=15)
+    assert out.text.count("--- FILE:") == 1 and not any("budget" in n for n in out.notes)

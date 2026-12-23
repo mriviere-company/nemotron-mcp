@@ -3,6 +3,7 @@
 import dataclasses
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import openai
@@ -22,13 +23,17 @@ USAGE = {"id": "1", "object": "chat.completion.chunk", "created": 1, "model": "m
 
 @pytest.fixture
 def provider():
-    """replies: one per request, either a list of chunks to stream or (status, body)."""
+    """replies: one per request, either a list of chunks to stream, (status, body), or a function that
+    is given the handler and answers as it likes."""
     replies, requests = [], []
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
             reply = replies.pop(0)
+            if callable(reply):
+                reply(self)
+                return
             status, body = reply if isinstance(reply, tuple) else (
                 200, "".join(f"data: {json.dumps(c)}\n\n" for c in reply) + "data: [DONE]\n\n")
             data = body.encode()
@@ -42,6 +47,7 @@ def provider():
             pass
 
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    httpd.daemon_threads = True  # a handler may still wait for a client that never hung up
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     settings = dataclasses.replace(config.load(), base_url=f"http://127.0.0.1:{httpd.server_port}/v1")
     yield settings, replies, requests
@@ -117,3 +123,114 @@ def test_total_time_is_limited(provider, monkeypatch):
     monkeypatch.setattr(server.time, "monotonic", lambda: next(clock))
     with pytest.raises(TimeoutError, match="NEMOTRON_MCP_TIMEOUT"):
         ask(settings)
+
+
+def wait_for_hang_up(handler, gone):
+    """Stay silent until the client closes the connection, 10 s at most."""
+    handler.connection.settimeout(10)
+    try:
+        if handler.rfile.read(1) == b"":
+            gone.set()
+    except OSError:
+        gone.set()
+
+
+def test_provider_silent_after_a_chunk_is_left_at_the_time_limit(provider):
+    """The limit used to be checked only when a chunk arrived: a provider that went silent held the call,
+    and the file's turn, for the whole read timeout on top of the time already spent."""
+    settings, replies, _ = provider
+    settings = dataclasses.replace(settings, timeout=2.0)
+    gone = threading.Event()
+
+    def chunk_then_silence(handler):
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/event-stream")
+        handler.end_headers()
+        for pause in (1.5, 0):
+            handler.wfile.write(f"data: {json.dumps(delta('a'))}\n\n".encode())
+            handler.wfile.flush()
+            time.sleep(pause)
+        wait_for_hang_up(handler, gone)
+
+    replies.append(chunk_then_silence)
+    begun = time.monotonic()
+    with pytest.raises(TimeoutError, match="no complete answer in 2 s .NEMOTRON_MCP_TIMEOUT."):
+        ask(settings)
+    assert 1.9 < time.monotonic() - begun < 3.0
+    assert gone.wait(2), "the connection was left open"
+
+
+def test_provider_that_never_answers_is_left_at_the_time_limit(provider):
+    """The client's own retry used to wait the whole timeout a second time."""
+    settings, replies, requests = provider
+    settings = dataclasses.replace(settings, timeout=1.0)
+    gone = threading.Event()
+    replies.append(lambda handler: wait_for_hang_up(handler, gone))
+    begun = time.monotonic()
+    with pytest.raises(TimeoutError, match="NEMOTRON_MCP_TIMEOUT"):
+        ask(settings)
+    assert 0.9 < time.monotonic() - begun < 1.8 and len(requests) == 1
+
+
+def test_server_error_is_tried_once_more(provider):
+    settings, replies, requests = provider
+    replies += [(500, json.dumps({"error": {"message": "overloaded"}})), [delta("ok", "stop")]]
+    assert ask(settings).choices[0].message.content == "ok"
+    replies += [(503, "{}"), (503, "{}"), [delta("never asked", "stop")]]
+    with pytest.raises(openai.InternalServerError):
+        ask(settings)
+    assert len(requests) == 4
+
+
+def test_retry_does_not_outlast_the_time_limit(provider):
+    settings, replies, requests = provider
+    settings = dataclasses.replace(settings, timeout=1.0)
+    gone = threading.Event()
+    replies += [(500, "{}"), lambda handler: wait_for_hang_up(handler, gone)]
+    begun = time.monotonic()
+    with pytest.raises(TimeoutError, match="NEMOTRON_MCP_TIMEOUT"):
+        ask(settings)
+    assert time.monotonic() - begun < 1.8 and len(requests) == 2
+
+
+@pytest.mark.parametrize("reply, error", [
+    ([delta("ok", "stop")], None),
+    ((400, json.dumps({"error": {"message": "context too long"}})), openai.BadRequestError),
+    ([delta("half a fi")], server.IncompleteAnswer),
+])
+def test_client_is_closed_when_the_call_ends(provider, monkeypatch, reply, error):
+    settings, replies, _ = provider
+    closed, close = [], openai.OpenAI.close
+
+    def spy(self):
+        closed.append(self)
+        close(self)
+
+    monkeypatch.setattr(openai.OpenAI, "close", spy)
+    replies.append(reply)
+    if error:
+        with pytest.raises(error):
+            ask(settings)
+    else:
+        ask(settings)
+    assert len(closed) == 1
+
+
+def test_client_is_closed_when_the_call_is_cancelled(provider, monkeypatch):
+    settings, replies, _ = provider
+    closed, close, gone = [], openai.OpenAI.close, threading.Event()
+
+    def spy(self):
+        closed.append(self)
+        close(self)
+
+    def cancelled():
+        raise server.cancel.CancelledError
+
+    monkeypatch.setattr(openai.OpenAI, "close", spy)
+    replies.append(lambda handler: wait_for_hang_up(handler, gone))
+    threading.Timer(0.3, lambda: monkeypatch.setattr(server.cancel, "check", cancelled)).start()
+    begun = time.monotonic()
+    with pytest.raises(server.cancel.CancelledError):
+        ask(settings)
+    assert time.monotonic() - begun < 2 and len(closed) == 1

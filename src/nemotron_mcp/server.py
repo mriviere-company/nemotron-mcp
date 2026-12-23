@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import json
 import os
+import socket
 import threading
 import time
 from collections.abc import Iterator
@@ -102,11 +103,10 @@ def _log(entry: dict, settings: config.Settings) -> None:
     try:
         with _guard:
             settings.log_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            new = not settings.log_file.exists()
-            with settings.log_file.open("a", encoding="utf-8") as f:
+            # Created private from its first byte; an existing log keeps its mode, and all its lines.
+            fd = os.open(settings.log_file, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as f:
                 f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-            if new:
-                settings.log_file.chmod(0o600)
     except OSError:
         pass
 
@@ -115,49 +115,132 @@ class IncompleteAnswer(Exception):
     """The stream stopped before the model said it was done: the text received is not used."""
 
 
+RETRY_PAUSE = 0.5  # seconds before the one retry of a request that failed
+CONNECT_TIMEOUT = 30.0
+# The reader's own timeouts end a little after the time limit, so that the limit is what the caller sees.
+SLACK = 5.0
+
+
+def _hang_up(stream) -> None:
+    """Wake a read that waits for the provider, and tell the provider to stop: closing a connection from
+    another thread does neither. This needs the socket, which the HTTP library may not show: without it
+    the read ends at its own timeout, a few seconds after the time limit."""
+    try:
+        sock = stream.response.extensions["network_stream"].get_extra_info("socket")
+        socket.socket.shutdown(sock, socket.SHUT_RDWR)
+    except Exception:  # noqa: BLE001, S110 - best effort
+        pass
+
+
+class _Reader(threading.Thread):
+    """Asks the provider and reads its answer, while `_complete` waits. A read that hangs cannot be
+    interrupted from inside: only another thread can give up on it at the time limit.
+    reasoning_effort is NVIDIA's extension and stream_options is not known everywhere: a provider that
+    rejects one, or answers 400 without saying why, is asked again without it. A request that fails on
+    the connection, or with a status worth a second try, is sent once more."""
+
+    def __init__(self, client, settings: config.Settings, system: str, prompt: str, effort: str,
+                 deadline: float) -> None:
+        super().__init__(name="nemotron-provider", daemon=True)
+        self.client, self.settings, self.deadline = client, settings, deadline
+        self.messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
+        self.optional = {"extra_body": {"reasoning_effort": effort},
+                         "stream_options": {"include_usage": True}}
+        self.stopped = threading.Event()
+        self.stream = None
+        self.result = None
+        self.error: BaseException | None = None
+
+    def run(self) -> None:
+        try:
+            self.result = self._read()
+        except BaseException as e:  # noqa: BLE001 - handed to the calling thread, which raises it
+            self.error = e
+
+    def stop(self) -> None:
+        """Called by the waiting thread when it leaves, whatever the reason."""
+        self.stopped.set()
+        if self.is_alive() and self.stream is not None:
+            _hang_up(self.stream)
+            self.join(0.5)  # woken, the reader closes its stream before the client is closed
+
+    def _open(self):
+        from openai import APIConnectionError, APIStatusError, BadRequestError, Timeout
+
+        retried = False
+        while True:
+            left = max(self.deadline - time.monotonic(), 0.0) + SLACK
+            try:
+                return self.client.chat.completions.create(
+                    model=self.settings.model, stream=True, messages=self.messages, **self.optional,
+                    timeout=Timeout(left, connect=min(CONNECT_TIMEOUT, left)))
+            except BadRequestError as e:
+                why = str(e).lower()
+                words = (("extra_body", "reasoning"), ("stream_options", "stream_options"))
+                rejected = [k for k, word in words if k in self.optional and (word in why or not e.body)]
+                if not rejected:
+                    raise
+                for k in rejected:
+                    del self.optional[k]
+            except (APIConnectionError, APIStatusError) as e:
+                status = getattr(e, "status_code", None)
+                worth_it = status is None or status in (408, 409, 429) or status >= 500
+                if retried or not worth_it or self.stopped.wait(_retry_pause(e)):
+                    raise
+                retried = True
+
+    def _read(self):
+        stream = self.stream = self._open()
+        parts, finish, usage, answered = [], None, None, False
+        with stream:  # leaving it closes the connection: a call that was left stops costing the provider
+            for chunk in stream:
+                if self.stopped.is_set():
+                    return None
+                usage = chunk.usage or usage
+                if chunk.choices:
+                    answered = True
+                    choice = chunk.choices[0]
+                    parts.append((choice.delta and choice.delta.content) or "")
+                    finish = choice.finish_reason or finish
+        if answered and not finish:
+            raise IncompleteAnswer("the connection closed before the end of the answer; nothing was kept")
+        message = SimpleNamespace(content="".join(parts))
+        choices = [SimpleNamespace(message=message, finish_reason=finish)] if answered else []
+        return SimpleNamespace(choices=choices, usage=usage)
+
+
+def _retry_pause(error: Exception) -> float:
+    """What the provider asks for in Retry-After, when it is a small number of seconds."""
+    try:
+        asked = float(error.response.headers.get("retry-after", ""))  # type: ignore[attr-defined]
+    except (AttributeError, ValueError):
+        return RETRY_PAUSE
+    return asked if 0 < asked <= 60 else RETRY_PAUSE
+
+
 def _complete(settings: config.Settings, key: str, system: str, prompt: str, effort: str):
     """One chat completion, streamed: while the model thinks, a connection that carries nothing for
     minutes gets cut on the way (seen at 340 s, three times in a row with the client's retries).
-    reasoning_effort is NVIDIA's extension and stream_options is not known everywhere: a provider that
-    rejects one, or answers 400 without saying why, is asked again without it."""
-    from openai import BadRequestError, OpenAI, Timeout
+    The whole call, its retry included, ends at the time limit, even when the provider has gone silent:
+    this thread only waits for the reader, and asks meanwhile whether the call was cancelled."""
+    from openai import OpenAI
 
     deadline = time.monotonic() + settings.timeout
-    client = OpenAI(base_url=settings.base_url, api_key=key, max_retries=1,
-                    timeout=Timeout(settings.timeout, connect=min(30.0, settings.timeout)))
-    optional = {"extra_body": {"reasoning_effort": effort}, "stream_options": {"include_usage": True}}
-    while True:
-        try:
-            stream = client.chat.completions.create(
-                model=settings.model, stream=True, **optional,
-                messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}])
-            break
-        except BadRequestError as e:
-            why = str(e).lower()
-            rejected = [k for k, word in (("extra_body", "reasoning"), ("stream_options", "stream_options"))
-                        if k in optional and (word in why or not e.body)]
-            if not rejected:
-                raise
-            for k in rejected:
-                del optional[k]
-
-    parts, finish, usage, answered = [], None, None, False
-    with stream:  # leaving it closes the connection: a cancelled call stops costing the provider
-        for chunk in stream:
+    client = OpenAI(base_url=settings.base_url, api_key=key, max_retries=0)
+    reader = _Reader(client, settings, system, prompt, effort, deadline)
+    try:
+        reader.start()
+        while reader.is_alive():
             cancel.check()
-            usage = chunk.usage or usage
-            if chunk.choices:
-                answered = True
-                choice = chunk.choices[0]
-                parts.append((choice.delta and choice.delta.content) or "")
-                finish = choice.finish_reason or finish
             if time.monotonic() > deadline:
                 raise TimeoutError(f"no complete answer in {settings.timeout:.0f} s (NEMOTRON_MCP_TIMEOUT)")
-    if answered and not finish:
-        raise IncompleteAnswer("the connection closed before the end of the answer; nothing was kept")
-    message = SimpleNamespace(content="".join(parts))
-    choices = [SimpleNamespace(message=message, finish_reason=finish)] if answered else []
-    return SimpleNamespace(choices=choices, usage=usage)
+            reader.join(0.05)
+    finally:
+        reader.stop()
+        client.close()
+    if reader.error is not None:
+        raise reader.error
+    return reader.result
 
 
 def _api_error(e: Exception) -> str:
@@ -188,14 +271,20 @@ def run(task: str, file_paths: list[str] | None, effort: str, output_path: str |
         if target is None:
             entry["error"] = "blocked_output"
             return refusal
+        if refusal := writeback.utf8_refusal(target):
+            entry["error"] = "not_utf8"
+            return refusal
         # The file to edit is always sent, even when missing from file_paths.
         file_paths = list(file_paths or [])
         if not any(Path(f).expanduser().resolve() == target for f in file_paths):
             file_paths.insert(0, str(target))
     if output_path:
-        refusal = writeback.output_target(output_path, settings)[1]
-        if refusal:
+        written, refusal = writeback.output_target(output_path, settings)
+        if written is None:
             entry["error"] = "blocked_output"
+            return refusal
+        if refusal := writeback.utf8_refusal(written):
+            entry["error"] = "not_utf8"
             return refusal
 
     files = collect(file_paths, numbered=not (output_path or edit_path),
@@ -264,34 +353,8 @@ def delegate_to_nemotron(
     edit_path: str | None = None,
     quote: bool = False,
 ) -> str:
-    """
-    Hand a large or repetitive task to another model (by default NVIDIA Nemotron 3 Ultra, 1M-token
-    context) without loading the files into your context. The files are read by this server and sent to
-    the model provider: never use it for confidential code you may not share with that provider.
-    Read-only by default; with output_path or edit_path it WRITES to disk: it creates, overwrites or
-    edits that one file.
-    - task: what to do, and what to return. Ask for a short answer: a summary, exact locations, or code.
-    - file_paths: files, folders (recursive) or glob patterns (e.g. "/project/src/**/*.py"). Folders and
-      globs skip hidden folders, node_modules, vendor, dist, build, binaries, lockfiles and files over
-      400 KB. Sensitive files (.env, keys, credentials, shell profiles, any file holding a private key
-      or a known kind of API token) are always refused. Without output_path or edit_path, lines are
-      numbered: ask for path:start-end locations, then Read only those ranges.
-    - output_path: writes the answer (the complete content of one file) to disk and returns a one-line
-      receipt. Nothing is written if the answer is cut off; if it would shrink an existing file by more
-      than 40 %, it is written to <file>.nemotron instead.
-    - edit_path: edits an EXISTING file through SEARCH/REPLACE blocks anchored on its text, applied by the
-      server, all or nothing (the file is always sent, unnumbered). Prefer it to output_path for a large
-      file. On failure nothing is written, the message says which block, and the answer is in
-      <file>.nemotron. Not together with output_path.
-    - quote: for an answer, adds the real text of each path:start-end it cites, read from the files, so
-      you need no Read to see it. Ask for few, precise locations. No effect with output_path or edit_path.
-    - After writing, in both modes: JS/TS (through Node), Python and JSON syntax is checked; a syntax
-      error is reported with its line ("SYNTAX ERROR line N": the file is written, fix it first). Removed
-      comments are reported, and a comment header dropped from a whole file is restored.
-    - reasoning_effort: "none" for plain reading and summaries, "medium" for analysis, "high" for code.
-    The answer is capped at about 12,000 characters; beyond that, the full text is in the file named.
-    Answers may end with "[citation check: …]": points no file supports. Check each one before using it.
-    """
+    """The tool, run in the caller's thread. Its description is on `_delegate`, which has the same
+    parameters: change both together."""
     settings = config.load()
     start = time.monotonic()
     entry = {
@@ -320,15 +383,60 @@ def delegate_to_nemotron(
     return result
 
 
+def _named(name: str):
+    """FastMCP titles the tool's schemas after the function's __name__."""
+    def rename(function):
+        function.__name__ = name
+        return function
+    return rename
+
+
+# FastMCP runs a plain function on its event loop, where one call holds up all the others: the work
+# is done in a worker thread. A cancelled request stays here until its thread ends (see cancel.py). If
+# the thread still returned an answer, it is dropped: the MCP layer has already answered, and a second
+# answer stops the server.
 @mcp.tool(name="delegate_to_nemotron", title="Delegate to Nemotron", annotations=ToolAnnotations(
     title="Delegate to Nemotron", readOnlyHint=False, destructiveHint=True, idempotentHint=False,
     openWorldHint=True))
-@functools.wraps(delegate_to_nemotron)
-async def _delegate(*args, **kwargs) -> str:
-    """FastMCP runs a plain function on its event loop, where one call holds up all the others.
-    A cancelled request stays here until its thread ends (see cancel.py). If the thread still returned
-    an answer, it is dropped: the MCP layer has already answered, and a second answer stops the server."""
-    result = await to_thread.run_sync(functools.partial(delegate_to_nemotron, *args, **kwargs))
+@_named("delegate_to_nemotron")
+async def _delegate(
+    task: str,
+    file_paths: list[str] | None = None,
+    reasoning_effort: Literal["none", "medium", "high"] = "medium",
+    output_path: str | None = None,
+    edit_path: str | None = None,
+    quote: bool = False,
+) -> str:
+    """
+    Hand a large or repetitive task to another model (by default NVIDIA Nemotron 3 Ultra, 1M-token
+    context) without loading the files into your context. The files are read by this server and sent to
+    the model provider: never use it for confidential code you may not share with that provider.
+    Read-only by default; with output_path or edit_path it WRITES to disk: it creates, overwrites or
+    edits that one file.
+    - task: what to do, and what to return. Ask for a short answer: a summary, exact locations, or code.
+    - file_paths: files, folders (recursive) or glob patterns (e.g. "/project/src/**/*.py"). Folders and
+      globs skip hidden folders, node_modules, vendor, dist, build, binaries, lockfiles and files over
+      400 KB. Sensitive files (.env, keys, credentials, shell profiles, any file holding a private key
+      or a known kind of API token) are always refused. Without output_path or edit_path, lines are
+      numbered: ask for path:start-end locations, then Read only those ranges.
+    - output_path: writes the answer (the complete content of one file) to disk and returns a one-line
+      receipt. Nothing is written if the answer is cut off; if it would shrink an existing file by more
+      than 40 %, it is written to <file>.nemotron instead.
+    - edit_path: edits an EXISTING file through SEARCH/REPLACE blocks anchored on its text, applied by the
+      server, all or nothing (the file is always sent, unnumbered). Prefer it to output_path for a large
+      file. On failure nothing is written, the message says which block, and the answer is in
+      <file>.nemotron. Not together with output_path. Both refuse an existing file that is not UTF-8.
+    - quote: for an answer, adds the real text of each path:start-end it cites, read from the files, so
+      you need no Read to see it. Ask for few, precise locations. No effect with output_path or edit_path.
+    - After writing, in both modes: JS/TS (through Node), Python and JSON syntax is checked; a syntax
+      error is reported with its line ("SYNTAX ERROR line N": the file is written, fix it first). Removed
+      comments are reported, and a comment header dropped from a whole file is restored.
+    - reasoning_effort: "none" for plain reading and summaries, "medium" for analysis, "high" for code.
+    The answer is capped at about 12,000 characters; beyond that, the full text is in the file named.
+    Answers may end with "[citation check: …]": points no file supports. Check each one before using it.
+    """
+    result = await to_thread.run_sync(functools.partial(
+        delegate_to_nemotron, task, file_paths, reasoning_effort, output_path, edit_path, quote))
     await lowlevel.checkpoint_if_cancelled()
     return result
 

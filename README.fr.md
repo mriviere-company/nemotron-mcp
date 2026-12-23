@@ -96,7 +96,7 @@ Sous Windows et macOS, le serveur s'installe aussi comme extension de Claude Des
 Ce que le serveur vérifie pour vous :
 
 - **Citations.** Chaque `chemin:ligne` dans une réponse est vérifié contre les fichiers envoyés. Chemins inventés, fichiers qui existent mais n'ont pas été envoyés, lignes au-delà de la fin d'un fichier, fonctions attribuées au mauvais fichier et scripts `npm`/`pnpm`/`yarn`/`bun` absents de `package.json` sont listés sous la réponse.
-- **Écritures.** Une réponse tronquée ou vide n'est jamais écrite. Une réponse de fichier entier qui réduirait un fichier de plus de 40 % va dans `<fichier>.nemotron` à la place. Les blocs d'édition s'appliquent tout ou rien, et ils s'appliquent encore si le modèle a retapé des guillemets courbes ou décalé l'indentation.
+- **Écritures.** Une réponse tronquée ou vide n'est jamais écrite. Une réponse de fichier entier qui réduirait un fichier de plus de 40 % va dans `<fichier>.nemotron` à la place. Les blocs d'édition s'appliquent tout ou rien, et ils s'appliquent encore si le modèle a retapé des guillemets courbes ou décalé l'indentation. Un fichier existant qui n'est pas en UTF-8 valide est refusé avant l'appel au modèle : le réécrire lui ferait perdre des caractères. Dans une réponse, un tel fichier est quand même envoyé, et la réponse le nomme.
 - **Après écriture.** La syntaxe est vérifiée : JS/TS par `node --check`, Python, JSON. Les commentaires supprimés sont signalés, et un en-tête de commentaire retiré d'un fichier entier est rétabli.
 
 ## Sécurité
@@ -148,8 +148,8 @@ Tous les réglages sont des variables d'environnement. Passez-les avec `claude m
 | `NEMOTRON_MCP_WRITE_ROOTS` | dossier personnel et dossier temporaire | Où les écritures sont autorisées (séparés par `:`). |
 | `NEMOTRON_MCP_BLOCKED_PATHS` | aucun | Dossiers ou fichiers supplémentaires, jamais envoyés (séparés par `:`). Le plugin ajoute les siens par `CLAUDE_PLUGIN_OPTION_BLOCKED_PATHS`. |
 | `NEMOTRON_MCP_MAX_INPUT_CHARS` | `2500000` | Caractères de fichiers envoyés par appel (≈ 700 k tokens). Baissez-le pour des modèles plus petits. |
-| `NEMOTRON_MCP_MAX_RETURN_CHARS` | `12000` | Les réponses plus longues vont dans un fichier de `~/.cache/nemotron-mcp`. |
-| `NEMOTRON_MCP_TIMEOUT` | `900` | Secondes avant qu'un appel n'abandonne. |
+| `NEMOTRON_MCP_MAX_RETURN_CHARS` | `12000` | Les réponses plus longues vont dans un fichier de `~/.cache/nemotron-mcp`. Ses fichiers `answer-*.md` de plus de 30 jours sont supprimés quand un nouveau est enregistré. |
+| `NEMOTRON_MCP_TIMEOUT` | `900` | Secondes avant qu'un appel n'abandonne, nouvel essai compris. |
 | `NEMOTRON_MCP_LOG` | `~/.local/state/nemotron-mcp/calls.jsonl` | `off` pour désactiver. |
 | `NEMOTRON_MCP_READ_LINE_LIMIT` | `400` | Seuil du hook de lecture. |
 
