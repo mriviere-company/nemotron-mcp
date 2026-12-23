@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -217,14 +218,30 @@ def _restore_endings(text: str, raw: str) -> str:
     return "".join(l + e for l, e in zip(lines, [*ends, ""], strict=True))
 
 
+# Windows refuses to replace a file that anything holds open, even for an instant: an antivirus, or the
+# next call in the queue looking the path up. Elsewhere a refusal is final.
+REPLACE_TRIES = 20 if os.name == "nt" else 1
+
+
 def _replace_atomically(target: Path, text: str) -> None:
     cancel.check()  # the last moment to give up: from here the write goes to its end
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f".{target.name}.nemotron-tmp")
     tmp.write_text(text, encoding="utf-8", newline="")
-    if target.exists():
-        shutil.copymode(target, tmp)
-    os.replace(tmp, target)
+    try:
+        if target.exists():
+            shutil.copymode(target, tmp)
+        for left in reversed(range(REPLACE_TRIES)):
+            try:
+                os.replace(tmp, target)
+                break
+            except PermissionError:
+                if not left:
+                    raise
+                time.sleep(0.05)
+    except BaseException:
+        tmp.unlink(missing_ok=True)  # a failed write leaves the folder as it was
+        raise
 
 
 def _refused(target: Path) -> str:
