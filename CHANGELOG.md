@@ -2,7 +2,7 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.2] - 2026-12-28
 
 ### Changed
 - Saving an answer to the overflow folder (`~/.cache/nemotron-mcp`) also deletes the `answer-*.md` files there that are more than 30 days old. Nothing else in the folder is touched.
