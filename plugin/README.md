@@ -1,13 +1,13 @@
 # Nemotron MCP for Claude Code
 
-Hand big reads and repetitive edits to NVIDIA Nemotron 3 Ultra, so they stay out of Claude's context. Claude passes file paths and a task; a local server reads the files, sends them to the model, and gives Claude only the answer, or writes the result to disk.
+Hand big reads and repetitive edits to NVIDIA Nemotron 3.5 Super VL, so they stay out of Claude's context. Claude passes file paths and a task; a local server reads the files, sends them to the model, and gives Claude only the answer, or writes the result to disk.
 
 This is an independent project, not affiliated with NVIDIA or Anthropic.
 
 ## Before you install
 
 - **[uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.11 or later** must be installed.
-- **An NVIDIA API key**: sign in at [build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b), then "Get API Key". Claude Code asks for it when you enable the plugin and keeps it in its credential store.
+- **An NVIDIA API key**: sign in at [build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b), then "Get API Key". Claude Code asks for it when you enable the plugin and keeps it in its credential store.
 
 ## Install
 

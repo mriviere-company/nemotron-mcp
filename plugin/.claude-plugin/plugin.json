@@ -20,7 +20,7 @@
     "nvidia_api_key": {
       "type": "string",
       "title": "NVIDIA API key",
-      "description": "Starts with nvapi-. Create one at https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b (sign in, then Get API Key). The files you delegate are sent to NVIDIA.",
+      "description": "Starts with nvapi-. Create one at https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b (sign in, then Get API Key). The files you delegate are sent to NVIDIA.",
       "sensitive": true,
       "required": true
     },

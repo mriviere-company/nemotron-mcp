@@ -243,7 +243,10 @@ def _complete(settings: config.Settings, key: str, system: str, prompt: str, eff
     return reader.result
 
 
-def _api_error(e: Exception) -> str:
+def _api_error(e: Exception, settings: config.Settings) -> str:
+    if getattr(e, "status_code", None) == 404:  # its body can name the account: not repeated
+        return (f"{type(e).__name__} (404): {config.model_unavailable(settings)} Do this task yourself: a "
+                "retry will not help. Tell the user, who can change the setting and restart the MCP client.")
     text = f"{type(e).__name__}: {str(e)[:500]}"
     if getattr(e, "status_code", None) == 400 and not getattr(e, "body", None):
         text += (" (no explanation given: often a problem on the provider's side. Do this task yourself, "
@@ -303,7 +306,7 @@ def run(task: str, file_paths: list[str] | None, effort: str, output_path: str |
         res = _complete(settings, key, system, prompt, effort)
     except Exception as e:  # noqa: BLE001 - any provider error goes back to Claude as text
         entry["error"] = type(e).__name__
-        return f"API ERROR ({settings.base_url}): {_api_error(e)}{trailer}"
+        return f"API ERROR ({settings.base_url}): {_api_error(e, settings)}{trailer}"
 
     if res.usage:
         entry["prompt_tokens"] = res.usage.prompt_tokens
@@ -408,7 +411,7 @@ async def _delegate(
     quote: bool = False,
 ) -> str:
     """
-    Hand a large or repetitive task to another model (by default NVIDIA Nemotron 3 Ultra, 1M-token
+    Hand a large or repetitive task to another model (by default NVIDIA Nemotron 3.5 Super VL, 1M-token
     context) without loading the files into your context. The files are read by this server and sent to
     the model provider: never use it for confidential code you may not share with that provider.
     Read-only by default; with output_path or edit_path it WRITES to disk: it creates, overwrites or

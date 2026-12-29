@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-An MCP server with a single tool, `delegate_to_nemotron`: Claude passes file paths and a task, the server reads the files, sends them to an OpenAI-compatible endpoint (NVIDIA Nemotron 3 Ultra by default), and returns only the answer or writes it to disk.
+An MCP server with a single tool, `delegate_to_nemotron`: Claude passes file paths and a task, the server reads the files, sends them to an OpenAI-compatible endpoint (NVIDIA Nemotron 3.5 Super VL by default), and returns only the answer or writes it to disk.
 
 ## Commands
 

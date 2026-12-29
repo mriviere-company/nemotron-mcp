@@ -10,6 +10,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Walking a large folder is several times faster (about 15 s down to 3 s for 5,000 small files on the test machine): the list of blocked folders is worked out once per call, no longer for every file and folder, and each path is resolved once. Which files are sent does not change.
 - The tool description says near its start that `output_path` and `edit_path` write to disk, for hosts and directories that show or check only the beginning.
 - The Claude Desktop extension lists the project's own privacy policy (`PRIVACY.md`) before NVIDIA's.
+- The default model is now `nvidia/nemotron-3.5-super-vl-120b-a12b` (120B parameters, 12B active, 1M-token context). `nvidia/nemotron-3-ultra-550b-a55b` has answered 404 on NVIDIA's API since late December 2026, and its page there says it is unavailable. To choose another model, set `NEMOTRON_MCP_MODEL`.
+- A 404 from the provider says that the model is not available there and which setting to change (`NEMOTRON_MCP_MODEL`, `NEMOTRON_MCP_BASE_URL`), in the tool's answer and in `nemotron-mcp setup`. It used to say only `Error code: 404`.
 
 ### Security
 - A write no longer goes through a symbolic link planted in the project. A repository that shipped `.<name>.nemotron-tmp` or `<file>.nemotron` as a link could have the text written to the link's target, outside the write roots, and the temporary-file case then replaced the edited file with that link. The temporary file now has a random name and is created exclusively, and `<file>.nemotron` is written the same way: a link there is replaced by a regular file, never followed.

@@ -51,6 +51,8 @@ def check_key(settings: Settings, key: str) -> tuple[str, str]:
                                        messages=[{"role": "user", "content": "Reply OK."}])
     except (openai.AuthenticationError, openai.PermissionDeniedError) as e:
         return "refused", _detail(e, key)
+    except openai.NotFoundError:
+        return "failed", config.model_unavailable(settings)
     except Exception as e:  # noqa: BLE001 - any other failure is reported, never raised
         return "failed", _detail(e, key)
     return "ok", ""
