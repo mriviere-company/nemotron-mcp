@@ -105,7 +105,7 @@ def test_unexplained_400_is_tried_once_without_optional_parameters(provider):
     with pytest.raises(openai.BadRequestError) as e:
         ask(settings)
     assert len(requests) == 2 and "reasoning_effort" not in requests[1]
-    assert "provider's side" in server._api_error(e.value)
+    assert "provider's side" in server._api_error(e.value, settings)
 
 
 def test_explained_400_is_not_retried(provider):
@@ -113,7 +113,19 @@ def test_explained_400_is_not_retried(provider):
     replies.append((400, json.dumps({"error": {"message": "context too long"}})))
     with pytest.raises(openai.BadRequestError) as e:
         ask(settings)
-    assert len(requests) == 1 and "provider's side" not in server._api_error(e.value)
+    assert len(requests) == 1 and "provider's side" not in server._api_error(e.value, settings)
+
+
+def test_404_names_the_model_and_the_setting_to_change(provider):
+    """NVIDIA withdrew the default model on December 23, 2026: five days of bare "Error code: 404"."""
+    settings, replies, requests = provider
+    replies.append((404, json.dumps({"status": 404, "detail": "Function 'x': Not found for account 'secret'"})))
+    with pytest.raises(openai.NotFoundError) as e:
+        ask(settings)
+    text = server._api_error(e.value, settings)
+    assert len(requests) == 1
+    assert settings.model in text and "NEMOTRON_MCP_MODEL" in text and "NEMOTRON_MCP_BASE_URL" in text
+    assert "secret" not in text and len(text) < 400
 
 
 def test_total_time_is_limited(provider, monkeypatch):

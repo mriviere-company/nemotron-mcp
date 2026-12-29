@@ -6,7 +6,7 @@ Last updated: December 22, 2026. It covers nemotron-mcp in all its forms: the co
 
 **What is sent, and to whom.** When Claude calls the tool, the task text and the files it names are sent to the model provider, with your API key. By default that is NVIDIA (`integrate.api.nvidia.com`); you can choose another provider with `NEMOTRON_MCP_BASE_URL`. `nemotron-mcp setup` also sends a one-token request to check your key. Known kinds of secret files are refused, but personal or confidential data in ordinary files is not detected.
 
-**What the provider does with it.** The provider's own terms apply. NVIDIA's API trial terms, read in December 2026, let NVIDIA use what you send to improve its products. See the terms linked from the [model page](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b) and [NVIDIA's privacy policy](https://www.nvidia.com/en-us/about-nvidia/privacy-policy/).
+**What the provider does with it.** The provider's own terms apply. NVIDIA's API trial terms, read in December 2026, let NVIDIA use what you send to improve its products. See the terms linked from the [model page](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b) and [NVIDIA's privacy policy](https://www.nvidia.com/en-us/about-nvidia/privacy-policy/).
 
 **What stays on your machine**, until you delete it:
 - your API key: in `~/.config/nemotron-mcp/env`, or in the credential store of Claude Code or Claude Desktop;

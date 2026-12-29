@@ -16,14 +16,14 @@ from typing import TypeVar
 
 _N = TypeVar("_N", int, float)
 
-DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
+DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1"
 KEY_VARS = ("NEMOTRON_MCP_API_KEY", "NVIDIA_API_KEY")
 # How the Claude Code plugin hands over its options: the plugin directory accepts no other names.
 PLUGIN_KEY_VAR = "CLAUDE_PLUGIN_OPTION_NVIDIA_API_KEY"
 PLUGIN_BLOCKED_VAR = "CLAUDE_PLUGIN_OPTION_BLOCKED_PATHS"
 # Where NVIDIA API keys are created (sign in, then "Get API Key").
-KEY_PAGE = "https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b"
+KEY_PAGE = "https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b"
 REPO_URL = "https://github.com/mriviere-company/nemotron-mcp"
 OFF = {"", "0", "off", "none", "false", "no"}
 
@@ -125,3 +125,9 @@ def api_key(settings: Settings) -> str:
                 if value and not value.startswith("<"):
                     return value
     return ""
+
+
+def model_unavailable(settings: Settings) -> str:
+    """What a 404 means: the model was withdrawn or misspelled, or the endpoint's address is wrong."""
+    return (f"{settings.model} is not available at this endpoint. Set NEMOTRON_MCP_MODEL to another model, "
+            "or check NEMOTRON_MCP_BASE_URL.")

@@ -80,6 +80,11 @@ def test_check_key_classifies_provider_answers(fake_openai):
     status, detail = wizard.check_key(settings, KEY)
     assert status == "failed" and KEY not in detail
 
+    fake_openai.error = openai.NotFoundError(
+        "Error code: 404", response=httpx.Response(404, request=request), body=None)
+    status, detail = wizard.check_key(settings, KEY)
+    assert status == "failed" and settings.model in detail and "NEMOTRON_MCP_MODEL" in detail
+
 
 # --- The setup flow --------------------------------------------------------------------------------
 

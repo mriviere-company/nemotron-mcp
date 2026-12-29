@@ -1,6 +1,6 @@
 # nemotron-mcp
 
-![Claude envoie une tâche à nemotron-mcp, qui envoie les fichiers à Nemotron 3 Ultra et ne renvoie qu'une réponse courte](docs/assets/banner.fr.svg)
+![Claude envoie une tâche à nemotron-mcp, qui envoie les fichiers à Nemotron 3.5 Super VL et ne renvoie qu'une réponse courte](docs/assets/banner.fr.svg)
 
 [![CI](https://github.com/mriviere-company/nemotron-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mriviere-company/nemotron-mcp/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/mriviere-company/nemotron-mcp)](https://github.com/mriviere-company/nemotron-mcp/releases/latest)
@@ -10,7 +10,7 @@
 
 [Démarrage rapide](#démarrage-rapide) · [Claude Desktop](#claude-desktop-sans-terminal) · [L'outil](#loutil) · [Sécurité](#sécurité) · [Confidentialité et conditions](#confidentialité-et-conditions) · [Configuration](#configuration) · [English](README.md)
 
-Un serveur [MCP](https://modelcontextprotocol.io) qui permet à Claude Code de confier les grosses lectures et les éditions répétitives à un autre modèle, pour qu'elles restent hors du contexte de Claude. Par défaut, il utilise **Nemotron 3 Ultra** de NVIDIA (550 milliards de paramètres, dont 55 milliards actifs, contexte d'un million de tokens) via l'API de NVIDIA. Toute API compatible OpenAI fonctionne aussi.
+Un serveur [MCP](https://modelcontextprotocol.io) qui permet à Claude Code de confier les grosses lectures et les éditions répétitives à un autre modèle, pour qu'elles restent hors du contexte de Claude. Par défaut, il utilise **Nemotron 3.5 Super VL** de NVIDIA (120 milliards de paramètres, dont 12 milliards actifs, contexte d'un million de tokens) via l'API de NVIDIA. Toute API compatible OpenAI fonctionne aussi.
 
 Claude relit tout son contexte à chaque requête. Un dossier de 100 000 tokens que Claude lit une fois continue de coûter à chaque tour suivant. Avec ce serveur, Claude pose une question sur le dossier. Le serveur lit les fichiers sur votre machine, les envoie à l'autre modèle, et ne renvoie à Claude que la réponse. Pour le code, le serveur écrit le résultat sur le disque lui-même, et Claude reçoit un accusé d'une ligne.
 
@@ -38,7 +38,7 @@ C'est trop court pour en tirer des conclusions. L'auteur a aussi fait deux fois 
 /plugin install nemotron-mcp --marketplace mriviere-company/nemotron-mcp
 ```
 
-Claude Code demande votre clé NVIDIA ([build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b) : connectez-vous, « Get API Key ») et la garde dans son coffre d'identifiants. Lisez d'abord [Confidentialité et conditions](#confidentialité-et-conditions). Essayez ensuite : *« Utilise Nemotron pour résumer le dossier src en dix lignes. »* Détails dans [plugin/README.md](plugin/README.md) (en anglais).
+Claude Code demande votre clé NVIDIA ([build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b) : connectez-vous, « Get API Key ») et la garde dans son coffre d'identifiants. Lisez d'abord [Confidentialité et conditions](#confidentialité-et-conditions). Essayez ensuite : *« Utilise Nemotron pour résumer le dossier src en dix lignes. »* Détails dans [plugin/README.md](plugin/README.md) (en anglais).
 
 **Dans Claude Desktop,** installez [l'extension](#claude-desktop-sans-terminal). N'installez pas à la fois le plugin et l'outil en ligne de commande : Claude verrait deux fois le même outil.
 
@@ -57,7 +57,7 @@ Il vous faut Python 3.10+ et [uv](https://docs.astral.sh/uv/). Node.js est opt
    ```sh
    nemotron-mcp setup
    ```
-   La commande affiche la page NVIDIA où créer une clé ([build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b) : connectez-vous, « Get API Key »), demande la clé sans l'afficher, la vérifie par une requête d'un token et l'enregistre dans `~/.config/nemotron-mcp/env`, lisible par vous seul. Elle propose ensuite d'enregistrer le serveur dans Claude Code (`claude mcp add --scope user nemotron -- nemotron-mcp`). `nemotron-mcp check` affiche les réglages à tout moment.
+   La commande affiche la page NVIDIA où créer une clé ([build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b) : connectez-vous, « Get API Key »), demande la clé sans l'afficher, la vérifie par une requête d'un token et l'enregistre dans `~/.config/nemotron-mcp/env`, lisible par vous seul. Elle propose ensuite d'enregistrer le serveur dans Claude Code (`claude mcp add --scope user nemotron -- nemotron-mcp`). `nemotron-mcp check` affiche les réglages à tout moment.
 3. **Dites à Claude quand déléguer.** Copiez [examples/CLAUDE.md](examples/CLAUDE.md) dans votre `~/.claude/CLAUDE.md` et adaptez-le. Sans consignes, Claude pense rarement à utiliser l'outil.
 4. **Optionnel : le hook de lecture.** [examples/claude-settings-hook.json](examples/claude-settings-hook.json) ajoute un hook à `~/.claude/settings.json`. Il refuse les lectures complètes de fichiers de plus de 400 lignes, donc Claude les délègue ou lit une plage ciblée à la place.
 
@@ -69,7 +69,7 @@ Sous Windows et macOS, le serveur s'installe aussi comme extension de Claude Des
 
 1. Téléchargez `nemotron-mcp-<version>.mcpb` depuis la [dernière release](https://github.com/mriviere-company/nemotron-mcp/releases/latest).
 2. Double-cliquez dessus, ou glissez-le dans Claude Desktop (ou Réglages › Extensions › Paramètres avancés › Installer une extension). C'est une extension, pas un plugin : l'import de plugin la refuse. Si votre navigateur l'a enregistrée en `.zip`, renommez-la en `.mcpb`.
-3. Collez votre clé NVIDIA quand elle est demandée ([build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b) : connectez-vous, « Get API Key »). Lisez d'abord [Confidentialité et conditions](#confidentialité-et-conditions).
+3. Collez votre clé NVIDIA quand elle est demandée ([build.nvidia.com](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b) : connectez-vous, « Get API Key »). Lisez d'abord [Confidentialité et conditions](#confidentialité-et-conditions).
 4. Facultatif : listez les dossiers qui ne doivent jamais partir, séparés par `;` sous Windows et `:` sous macOS. Les chemins copiés avec « Copier en tant que chemin d'accès », guillemets compris et plusieurs à la fois, fonctionnent. Donnez les dossiers WSL sous la forme `\\wsl.localhost\<distro>\home\<vous>\…` : un chemin Linux comme `/home/vous/…` ne fait rien dans l'extension Windows.
 
 À savoir :
@@ -128,7 +128,7 @@ Ajoutez vos propres dossiers avec `NEMOTRON_MCP_BLOCKED_PATHS`. Rien ne peut êt
 
 L'auteur ne collecte rien : voir la [politique de confidentialité](PRIVACY.md) (en anglais).
 
-Chaque fichier que vous déléguez est envoyé au fournisseur du modèle. Avec l'API par défaut, c'est l'**API d'essai** de NVIDIA. Ses conditions d'utilisation (liées depuis la [page du modèle](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b), lues en décembre 2026) disent, entre autres :
+Chaque fichier que vous déléguez est envoyé au fournisseur du modèle. Avec l'API par défaut, c'est l'**API d'essai** de NVIDIA. Ses conditions d'utilisation (liées depuis la [page du modèle](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b), lues en décembre 2026) disent, entre autres :
 
 - §1.2 et §1.4 : l'essai est pour des « limited trial purposes only » (« finalités d'essai limitées uniquement »), « internal testing and evaluation purposes, not in production » (« finalités de test et d'évaluation internes, pas en production ») ;
 - §3.3 (iv) : NVIDIA collecte « User Content and Generated Content to improve NVIDIA products and services, including AI models » (« contenu utilisateur et contenu généré pour améliorer les produits et services NVIDIA, y compris les modèles d'IA »).
@@ -144,7 +144,7 @@ Tous les réglages sont des variables d'environnement. Passez-les avec `claude m
 | `NVIDIA_API_KEY` ou `NEMOTRON_MCP_API_KEY` | aucune | La clé API. Si non définie, lue depuis le fichier de clé. Le plugin transmet la sienne par `CLAUDE_PLUGIN_OPTION_NVIDIA_API_KEY`. |
 | `NEMOTRON_MCP_KEY_FILE` | `~/.config/nemotron-mcp/env` | Un fichier avec `NVIDIA_API_KEY=…`. Relu à chaque appel. |
 | `NEMOTRON_MCP_BASE_URL` | `https://integrate.api.nvidia.com/v1` | Toute API compatible OpenAI. |
-| `NEMOTRON_MCP_MODEL` | `nvidia/nemotron-3-ultra-550b-a55b` | Le nom du modèle chez ce fournisseur. |
+| `NEMOTRON_MCP_MODEL` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | Le nom du modèle chez ce fournisseur. |
 | `NEMOTRON_MCP_WRITE_ROOTS` | dossier personnel et dossier temporaire | Où les écritures sont autorisées (séparés par `:`). |
 | `NEMOTRON_MCP_BLOCKED_PATHS` | aucun | Dossiers ou fichiers supplémentaires, jamais envoyés (séparés par `:`). Le plugin ajoute les siens par `CLAUDE_PLUGIN_OPTION_BLOCKED_PATHS`. |
 | `NEMOTRON_MCP_MAX_INPUT_CHARS` | `2500000` | Caractères de fichiers envoyés par appel (≈ 700 k tokens). Baissez-le pour des modèles plus petits. |
