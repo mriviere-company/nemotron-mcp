@@ -7,6 +7,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![M8ven Score](https://m8ven.ai/badge/mcp/mriviere-company-nemotron-mcp-mh66qe?v=df08782bce04c59527140a3a8fe04b53)](https://m8ven.ai/mcp/mriviere-company-nemotron-mcp-mh66qe?s=readme)
+[![Nemotron MCP (unofficial) MCP server](https://mcprush.com/badge/nemotron-mcp-unofficial/score.svg)](https://mcprush.com/to/nemotron-mcp-unofficial?ref=badge)
 
 [Quick start](#quick-start) · [Claude Desktop](#claude-desktop-no-terminal) · [The tool](#the-tool) · [Safety](#safety) · [Privacy](#privacy-and-terms) · [Configuration](#configuration) · [Français](README.fr.md)
 
